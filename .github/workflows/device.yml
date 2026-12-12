@@ -2,7 +2,7 @@ name: iOS dependency toolchain
 on:
   pull_request:
   push:
-    branches: [ios-device-test-20261212-01]
+    branches: [master]
   schedule:
     - cron: '33 4 * * 1'
   workflow_dispatch:
