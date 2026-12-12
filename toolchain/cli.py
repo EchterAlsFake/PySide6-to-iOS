@@ -10,14 +10,14 @@ import zipfile
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-from . import apple, kit, project, stage, verify
+from . import apple, github, kit, project, stage, verify
 
 
 def parser():
     cli = argparse.ArgumentParser(
         prog="pyside6-ios",
         description="Build a PySide6 app for iPhone or try it in Simulator.",
-        epilog="First time? Run pyside6-ios init Hello, then cd Hello and run pyside6-ios check.",
+        epilog="No Mac? Run pyside6-ios init --github in your app folder, then pyside6-ios check.",
     )
     try:
         release = version("pyside6-ios-toolchain")
@@ -34,14 +34,24 @@ def parser():
     commands.add_parser("doctor", help="check this computer's Python, uv and Xcode setup")
     for cmd, help_text in [
         ("check", "resolve dependencies and check compatibility without Xcode"),
+        ("github", "build on GitHub and download the result with GitHub CLI"),
         ("build", "compile and verify an .app with Xcode"),
         ("run", "build and launch in an Apple Silicon iPhone simulator"),
         ("package", "build, verify and package a device IPA for re-signing"),
     ]:
-        sub = commands.add_parser(cmd, help=help_text, description=help_text.capitalize())
-        sub.add_argument(
-            "--project", type=Path, default=Path.cwd(), help="app directory (defaults to the current folder)"
-        )
+        sub = commands.add_parser(cmd, help=help_text, description=help_text[0].upper() + help_text[1:])
+        folder = sub.add_mutually_exclusive_group()
+        folder.add_argument("folder", type=Path, nargs="?", help="app directory (default is here)")
+        folder.add_argument("--project", type=Path, help="another way to specify the app directory")
+        if cmd == "github":
+            sub.epilog = (
+                "Run gh auth login, then push your app and .github/workflows/iphone.yml to GitHub. "
+                "Builds the current branch on origin. Downloads go to dist/github/."
+            )
+            sub.add_argument(
+                "--simulator", action="store_true", help="download a startup screenshot instead of an IPA"
+            )
+            continue
         sub.add_argument(
             "--smoke",
             type=Path,
@@ -66,7 +76,13 @@ def doctor():
     if sys.version.split()[0] != project.PYTHON:
         raise ValueError(f"Reinstall this tool with --python {project.PYTHON}.")
     if sys.platform != "darwin":
-        print("Ready for init, check and verify. Use a Mac or GitHub Actions for builds.")
+        print(
+            "Ready for init, check and verify. Run pyside6-ios init --github to build with GitHub Actions."
+        )
+        if not shutil.which("gh"):
+            print(
+                "For terminal builds, install GitHub CLI and run gh auth login. The web workflow also works."
+            )
         return
     apple.require_mac()
     subprocess.run(["xcodebuild", "-version"], check=True)
@@ -83,6 +99,24 @@ def show_report(report):
     print(f"Compatibility report saved to {report}", flush=True)
 
 
+def check_result(app, count, simulator, missing):
+    if count:
+        print(f"Checked {count} extra package{'s' if count != 1 else ''}.")
+    else:
+        print("Qt is included. No extra packages were selected.")
+    if missing:
+        print("Review the missing imports above before building.")
+        return
+    folder = "" if app.root == Path.cwd().resolve() else f' "{app.root}"'
+    if (github.repository(app.root) / github.WORKFLOW).is_file():
+        command = "pyside6-ios github" + (" --simulator" if simulator else "") + folder
+        print(f"Push your changes, then run {command} or open Actions → iPhone → Run workflow.")
+    elif sys.platform == "darwin":
+        print(f"Run pyside6-ios {'run' if simulator else 'package'}{folder} on this Mac.")
+    else:
+        print(f"Run pyside6-ios init --github{folder} to build without a Mac.")
+
+
 def execute(args):
     if args.command == "init":
         project.initialize(args.folder.resolve(), args.bundle_id, args.github)
@@ -93,8 +127,13 @@ def execute(args):
     if args.command == "verify":
         verify.check_app(args.app, args.manifest or args.app.parent / "dependencies.json")
         return
-    app = project.Project(args.project.resolve())
+    app = project.Project((args.folder or args.project or Path.cwd()).resolve())
     simulator = args.command == "run" or getattr(args, "simulator", False)
+    if args.command == "github":
+        with tempfile.TemporaryDirectory(prefix="pyside6-ios-") as tmp:
+            app.copy_app(Path(tmp) / "payload")
+        github.dispatch(app, simulator)
+        return
     target = "ios_arm64_simulator" if simulator else "ios_arm64"
     output = app.root / "dist"
     if simulator:
@@ -107,8 +146,22 @@ def execute(args):
         raise ValueError("Keep .pyside6-ios and dist inside the project, without symbolic links.")
     state.mkdir(exist_ok=True)
     report = state / ("simulator.json" if simulator else "device.json")
-    smoke = args.smoke.read_text() if args.smoke else ""
-    print(f"{app.title}  ·  Python {app.python}  ·  PySide6 {app.qt}  ·  {target}", flush=True)
+    smoke = ""
+    if args.smoke:
+        local = args.smoke.resolve()
+        inside = (app.root / args.smoke).resolve()
+        if local != inside and local.is_file() and inside.is_file():
+            raise ValueError(
+                f"Found two smoke tests, {local} and {inside}. "
+                f'Choose the trusted file explicitly, for example --smoke "{inside}".'
+            )
+        smoke_path = inside if inside.is_file() else local
+        if not smoke_path.is_file():
+            raise ValueError(f"Cannot find smoke test {args.smoke}. Pass a Python file to --smoke.")
+        print(f"Using host smoke test {smoke_path}", flush=True)
+        smoke = smoke_path.read_text()
+    platform_name = "iPhone Simulator" if simulator else "iPhone"
+    print(f"{app.title}  ·  Python {app.python}  ·  PySide6 {app.qt}  ·  {platform_name}", flush=True)
     with tempfile.TemporaryDirectory(prefix="pyside6-ios-") as tmp:
         work = Path(tmp)
         payload = work / "payload"
@@ -139,14 +192,14 @@ def execute(args):
         )
         if smoke:
             print("Host smoke test passed.")
-        if checking:
-            count = len(versions)
-            status = (
-                f"Checked {count} extra package{'s' if count != 1 else ''}."
-                if count
-                else "Ready. Qt is included and your app needs no extra packages."
+        missing = app.missing_imports(payload, work / "vendor")
+        if missing:
+            print(
+                f"Warning — {app.entry} imports {', '.join(missing)}. These names are missing from the app. "
+                "Check [project] dependencies and [tool.pyside6-ios] include in pyproject.toml."
             )
-            print(f"{status} Run pyside6-ios {'run' if simulator else 'package'} on a Mac.")
+        if checking:
+            check_result(app, len(versions), simulator, missing)
             return
         manifest = work / "dependencies.json"
         inventory = stage.manifest(work / "vendor", versions)
@@ -174,7 +227,11 @@ def execute(args):
 
 
 def main():
-    args = parser().parse_args()
+    cli = parser()
+    if len(sys.argv) == 1:
+        cli.print_help()
+        return 0
+    args = cli.parse_args()
     try:
         execute(args)
     except subprocess.CalledProcessError as error:
@@ -195,7 +252,13 @@ def main():
         print(f"Error in {args.command} — {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Cancelled.", file=sys.stderr)
+        if args.command == "github":
+            print(
+                "Stopped waiting. A dispatched build can still be running. Check GitHub Actions.",
+                file=sys.stderr,
+            )
+        else:
+            print("Cancelled.", file=sys.stderr)
         return 130
     return 0
 

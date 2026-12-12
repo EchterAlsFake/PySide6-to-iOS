@@ -1,25 +1,26 @@
-# iOS Python runtime and native dependencies
+# Python and native extensions on iOS
 
-This mirrors the Android guide's runtime chapter, but does not pretend that
-an NDK recipe works on iOS. The reference embedded the original CPython
-3.15.0rc2 XCFramework and built third-party native modules for the selected
-Apple target. No Python executable or `pip` is installed system-wide on a stock phone.
+For app dependencies, [start with the CLI](TOOLCHAIN.md). This guide explains
+how the build embeds Python and packages native extensions. The phone runs
+the copy of Python inside the app. You install dependencies during the build.
 
 ## Prepare and audit Python.xcframework
+
+Run these commands from the repository root on a Mac with [Xcode and Python 3.13](DEPLOYMENT.md#environment-setup-xcodesdk).
 
 ```bash
 bash scripts/build-ios-runtime.sh
 bash scripts/check-ios-runtime.sh "$PWD/work/python/3.15.2/Python.xcframework" ios_arm64
 ```
 
-Despite the mirrored helper name, the first command **downloads and prepares**
-the official runtime; it does not recompile CPython. It verifies SHA-256
+The first command downloads the official Python 3.15.2 runtime and checks
+the archive against the SHA-256 digest
 `0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62`.
 Override `PYTHON_XCFRAMEWORK` to reuse an existing extraction. For a different
 embedded Python release, update the pins, rebuild matching bindings/extensions
 and follow CPython's `Platforms/Apple` instructions rather than renaming wheel tags.
 
-The official runtime supplies common `lib/python3.15` code and target slices:
+The device and simulator slices share the Python standard library.
 
 ```text
 Python.xcframework/
@@ -30,7 +31,7 @@ Python.xcframework/
 
 The helper adds `include/python3.15` and `lib/libpython3.15.dylib` symlinks in
 the slices for CMake discovery. Keep the common standard library and matching
-architecture-specific stdlib extensions; copying only `Python.framework` is insufficient.
+native extensions alongside `Python.framework`.
 
 The runtime audit checks the XCFramework metadata, selected CPU/platform,
 headers and common standard library. It cannot prove that `_ssl`, `_ctypes`
@@ -38,9 +39,8 @@ or any third-party extension will work in an actual installed app.
 
 ## Packaging pure Python and native extensions
 
-Keep package resources and `.dist-info`, not only `.py` files. The reference
-needed certificate bundles and metadata as well as Python source. Its vendor
-overlay was copied into the app's `packages` directory and placed on `sys.path`.
+Copy the full package tree, including resources, certificates and `.dist-info`
+metadata, into the app's `packages` directory. Include that path in `sys.path`.
 
 For Xcode, add [`scripts/bundle-vendor.sh`](scripts/bundle-vendor.sh) **after**
 the generated Python copy phases and **before** final app signing. Set
@@ -50,20 +50,20 @@ runtime's `build/utils.sh` function `process_dylibs`.
 
 That converts each `.so` extension into a separately signed framework under
 `Frameworks/`, leaves a relative `.fwork` marker on the Python import path,
-and records the corresponding `.origin`. Do not invent an absolute path to
-your Mac or leave executable `.so` files loose inside package directories.
+and records the corresponding `.origin`. Keep paths relative and check for
+leftover `.so` files in the package directories.
 See [CPython's packaging explanation](https://docs.python.org/3.15/using/ios.html).
 
 Before stock IPA packaging, check that every framework declares
-`CFBundlePackageType=FMWK`. The support script in our pinned runtime generated
-`APPL` for 74 extension frameworks; the IPA helper corrects these on a copy
-before re-signing. Also remove copied object/static build files from runtime
-resources. Qt/PySide's static modules are registered by the native launcher;
-ordinary third-party extensions use the CPython framework-loader route.
+`CFBundlePackageType=FMWK`. The original runtime generated `APPL` for 74
+extension frameworks. The IPA helper fixes these on a copy before signing.
+Remove any object files and static archives from the app's resources.
+The native launcher registers static Qt modules. CPython's framework loader
+handles third-party extensions.
 
 ## Native dependency reference
 
-These versions and results belong to the actual iPhone 7 experiment:
+These versions were tested on the [iPhone 7 with Python 3.15.0rc2](CURRENT_BUILD_NOTES.md).
 
 | Dependency | Reference | Device result |
 | --- | --- | --- |
@@ -77,14 +77,14 @@ These versions and results belong to the actual iPhone 7 experiment:
 Use target Python headers, `xcrun --sdk iphoneos`, and
 `-target arm64-apple-ios15.0` for the experimental device build. A simulator
 requires `iphonesimulator` and a `...-simulator` triple, even when ARM64.
-The output suffix was `.cpython-315-iphoneos.so`; CPython's packaging step
-later moves the executable code into its framework.
+CPython's packaging step moves each `.cpython-315-iphoneos.so` extension
+into its own framework.
 
 ### CFFI and libffi
 
 The first callback crashed in `ffi_prep_closure_loc` because CFFI's allocator
 did not match the target libffi's Apple trampoline-table configuration. The
-working CFFI build adds:
+working CFFI build uses these flags.
 
 ```text
 -DFFI_AVAILABLE_APPLE=1 -DFFI_EXEC_TRAMPOLINE_TABLE=1
@@ -92,16 +92,15 @@ working CFFI build adds:
 
 alongside its existing libffi include/archive, `FFI_BUILDING`, threading and
 synchronization definitions. Rebuilding only Python wrapper code is not enough.
-This tested configuration did not add a JIT entitlement. It is not a general
-instruction to enable executable-memory entitlements in a stock app.
+The working build needed no JIT entitlement.
 
 ### chompjs and selectolax
 
 chompjs compiles its C module/parser/buffer against target Python. For
 selectolax, compile the generated Lexbor wrapper plus the Lexbor source set
-with `LEXBOR_STATIC` and the correct include root. Do not mix the simulator's
-objects into the device extension. Keep per-target object directories; compiling
-one source at a time with bounded parallelism worked within 16 GB RAM.
+with `LEXBOR_STATIC` and the correct include root. Use separate object
+directories for each target. Limiting parallel compilation kept memory use
+within 16 GB.
 
 ### curl-cffi
 
@@ -112,7 +111,7 @@ resolver libraries and required Apple frameworks. Our device archive was
 `16a3095fe0b107af2007be22b87c9f594658a04a22ad694abfd460f9bd70743e`.
 
 Preserve `certifi` data, and test both synchronous requests and `AsyncSession`.
-The reference probes used HTTPS to example.com, not a provider/account test.
+The device tests made HTTPS requests to example.com.
 
 ### cryptography / OpenSSL
 
@@ -122,25 +121,25 @@ Python sysconfig data, headers and libpython compatibility view. The host and
 target Rust outputs must remain separate.
 
 An existing build-script branch intended for macOS needed narrowing from all
-Apple targets to `apple-darwin`; applying macOS runtime-linking assumptions to
-iOS broke cross-compilation. The resulting `_rust.abi3.so` still needs iOS
+Apple targets to `apple-darwin`. Applying macOS linker settings to iOS
+broke cross-compilation. The resulting `_rust.abi3.so` still needs iOS
 framework packaging. Do not mistake its `abi3` suffix for cross-platform binary compatibility.
 
 The app logged OpenSSL's unavailable legacy provider. Modern HTTPS, Ed25519
-and AES-GCM tests passed; legacy cipher/provider behavior was not validated.
+and AES-GCM tests passed. Legacy ciphers remain untested.
 
-The exact application-specific source recipes remain available in the
-[public lab source snapshot](https://github.com/EchterAlsFake/Porn_Fetch/tree/ios/iphone7-port-snapshot-2026-10-28/ios-lab).
-They are reference recipes, not a universal resolver for arbitrary native packages.
+See the current [cryptography build script](toolchain/build-cryptography.sh)
+and [native package recipes](toolchain/native_build.py) for the flags and
+versions the CLI uses today.
 
 ## In-process FFmpeg remuxing
 
 An iOS Python app cannot rely on launching the desktop `ffmpeg` executable
 through `subprocess`. The working solution links libavformat/libavcodec/libavutil
 into `_ios_ffmpeg`, a small CPython extension. It releases the GIL during local
-file I/O and stream-copies audio/video into MP4 with `+faststart`; it does not encode video.
+file I/O and copies the encoded streams into an MP4 with `+faststart`.
 
-The portable reference bridge and build helper are included:
+Use the bundled helper to build the extension for a device.
 
 ```bash
 python3.13 scripts/ffmpeg/build.py \
@@ -152,10 +151,10 @@ python3.13 scripts/ffmpeg/build.py \
 
 Use `18.0` for the supported baseline. Device output has the matching CPython
 3.15 suffix and must go through the vendor/framework packaging phase. The
-device bridge was run in the real app; the generalized build wrapper and its
-simulator options are adaptations, not a new runtime test matrix.
+iPhone tests used the device bridge. The simulator options in this helper
+still need runtime testing.
 
-Python usage after packaging:
+After packaging, call the extension from Python with paths the app can write.
 
 ```python
 import _ios_ffmpeg
@@ -166,29 +165,30 @@ packets = _ios_ffmpeg.remux('/writable/input.ts', '/writable/output.mp4',
 The fourth argument optionally names a JPEG/PNG cover file. Input and output
 must be different files. For tagging an existing MP4, write a temporary output
 and replace the original only after success. Run this blocking operation with
-`await asyncio.to_thread(...)` in an asynchronous app; no QThread is required.
+`await asyncio.to_thread(...)` in an asynchronous app.
 
 FFmpeg's `aac_adtstoasc` filter is included for ADTS AAC, and the MP4 muxer
 inserts the required conversion. [FFmpeg documents this behavior](https://ffmpeg.org/ffmpeg-bitstream-filters.html#aac_005fadtstoasc).
 The build disables GPL/version3/nonfree/network features and all encoders.
-It retains license/configuration files beside the extension; the upstream
-source archive and static libraries remain in the work directory.
+It keeps licenses and configuration files beside the extension and the source
+archive and static libraries in the work directory.
 
-Do not equate a `.mp4` extension with an MP4 container: our 425 MiB download
-was MPEG-TS. The phone remux took 4.893 s. AVFoundation then decoded both video
-and audio; an independent full-file check decoded 31,040 video frames and
-44,562 audio frames with zero corrupt packets or decoding errors. The user
-confirmed playback and a fresh download's automatic remux.
+The iPhone test used a 425 MiB MPEG-TS file with an `.mp4` extension.
+The remux took 4.893 seconds. AVFoundation then played the video with sound.
+An independent check decoded 31,040 video frames and 44,562 audio frames
+without corrupt packets or decoding errors. A second download remuxed automatically.
 
 ## Runtime limits
 
 - Use app-owned Documents/Application Support/Cache paths. `sys.platform` is
-  `ios` on both simulator and device; Darwin alone does not mean macOS.
-- Keep desktop services and Android-only APIs out of the iOS composition root.
+  `ios` on both simulator and device. Avoid assuming that Darwin means macOS.
+- Check for imports that assume a desktop service or a platform-specific API.
 - No account, licensing or provider test runs automatically in these helpers.
 - Background transfers and memory-pressure behavior remain unverified.
-- Our IPA packaging/signature checks do not prove stock-iOS native-module behavior.
+- Test native modules on a phone after packaging and signing.
 
-Primary references: [CPython iOS](https://docs.python.org/3.15/using/ios.html),
+## References
+
+[CPython iOS](https://docs.python.org/3.15/using/ios.html),
 [FFmpeg remuxing example](https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/doc/examples/remux.c),
 [Apple bundle types](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundlepackagetype).

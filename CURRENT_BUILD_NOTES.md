@@ -1,29 +1,29 @@
-# Qt 6.12 / PySide6 iOS investigation
+# iPhone 7 build notes, October 2026
 
-Reference dates: **28–30 October 2026**. This is the iOS counterpart to the
-Android guide's build diary. It records observed results separately from
-what a new portable build script promises.
+These notes cover the tests from 28 to 31 October with Python 3.15.0rc2.
+For the current CLI, see [Getting started](README.md#get-started) and
+[test results by version](MATRIX_RELEASE_RESULTS.md).
 
-## Required versions and host
+## Test environment
 
-- Intel macOS 15.7.2 VM on an Arch Linux host, initially 4 virtual CPUs and
-  later 8; 16 GB RAM; no usable VM GPU.
-- Xcode 26.3 with iPhoneOS/iPhoneSimulator 26.2 SDKs; full Xcode kept outside
-  `/Applications` during the experiment. `DEVELOPER_DIR` selected it per shell.
-- Host Python 3.13.16; PySide/Shiboken 6.12.0; embedded official Python 3.15.0rc2.
-- Physical target: iPhone 7, `iPhone9,1`, iOS 15.8.8, palera1n rootless.
-- Exact Qt source revisions and reference wheel hashes are in
-  [`scripts/versions.json`](scripts/versions.json).
+- Intel macOS 15.7.2 VM on Arch Linux with 16 GB of RAM, initially four
+  virtual CPUs and later eight. The VM had no usable GPU.
+- Xcode 26.3 with the iPhoneOS and iPhoneSimulator 26.2 SDKs. We selected
+  Xcode outside `/Applications` with `DEVELOPER_DIR`.
+- Python 3.13.16 on the Mac, PySide6 and Shiboken 6.12.0, Python 3.15.0rc2 in the app.
+- Two iPhone 7 devices on iOS 15.8.8. One ran a rootless palera1n jailbreak.
+  The other ran stock iOS.
+- [Qt source revisions and reference wheel hashes](scripts/versions.json).
 
 ## 28 October — simulator to physical device
 
 The Intel simulator used public `ios_x86_64_simulator` wheels. The simulator
 could run without a VM GPU using `QT_QUICK_BACKEND=rhi`, `QSG_RHI_BACKEND=opengl`
 and `QSG_RENDER_LOOP=basic` passed through `SIMCTL_CHILD_…` at launch.
-These are simulator-specific settings; the phone uses default Metal rendering.
+The phone used Metal with its default settings.
 
-Moving to an older phone required a new ARM64 Qt/PySide build for iOS 15;
-the official Qt 6.12 minimum is 18. Host and target kits, native packages,
+The official Qt 6.12 build required iOS 18, so we rebuilt Qt and PySide6
+for ARM64 and iOS 15. Host and target kits, native packages,
 wheels, bundle IDs and data containers were kept separate from the simulator.
 
 ### Compiler and source-build findings
@@ -32,35 +32,34 @@ wheels, bundle IDs and data containers were kept separate from the simulator.
   path with the older public Mach-semaphore implementation and consistent futex flags.
 - Metal 3/HDR and several UIKit/EventKit/accessibility/hover APIs needed runtime guards.
 - Availability warnings were errors for all four source languages.
-- Host QML tools built with host animation disabled; target Quick remained enabled.
+- Disabling animation in the host QML tools kept Qt Quick available on the phone.
 - A normalized include/lib view into Python.framework fixed FindPython.
-- The host Shiboken generator wheel already linked Clang statically; another LLVM SDK was unnecessary.
+- The host Shiboken generator wheel included Clang, so we skipped the LLVM SDK.
 - Build OpenGL bindings before Quick. The opposite order broke generated-header lookup.
 - Never silently reuse an unpacked `_wheels` cache after replacing its source wheels.
 
-### Milestones actually verified
+### Results on the jailbroken phone
 
 | Stage | Evidence/result |
 | --- | --- |
-| Native UIKit | User saw “Hello World! Apple toolchain works.” |
+| Native UIKit | The screen displayed “Hello World! Apple toolchain works.” |
 | Embedded Python | stdlib/platform/computation probe succeeded |
 | Qt rendering | Python + Qt text visibly confirmed |
-| QML/Material | User confirmed screen/button; counter read back as five taps |
+| QML/Material | The button appeared and the counter recorded five taps |
 | Graphics | Apple A10 Metal device, exposed window, presented frames |
 | Native packages | CFFI, chompjs, selectolax, curl-cffi sync/async and cryptography checks passed |
-| Real app | User confirmed interface and smooth operation |
-| Media workflow | User downloaded, found the file, later played the remux and confirmed a fresh automatic remux |
+| Real app | The app displayed its interface and responded to input |
+| Media workflow | A fresh download played with sound after automatic remuxing |
 
 ### Jailbreak deployment and Metal
 
-The phone was reached over Wi-Fi SSH from the NATed VM; a bridged VM address
-was not required in this network. Ping failure alone was not proof that SSH
-would fail. No phone IP, password, SSH identity or pairing file is published here.
+The VM reached the phone over Wi-Fi using SSH through NAT. SSH worked even
+when the phone didn't respond to ping.
 
 Rootless installation used `/var/jb/Applications`, a rootless shell, `ldid`,
 `uicache` and `uiopen`. The app's separate data container was preserved across
-bundle updates. Stop the **actual executable** (`<name>_bin` for the generated
-Python launcher), not only the app display name, before replacing a bundle.
+bundle updates. Before replacing the bundle, we stopped the process by its executable
+name (`<name>_bin` for the generated Python launcher).
 
 Initial Qt tests stayed alive and rendered a correct offscreen image while
 the physical screen remained black. Adding `UIApplicationSceneManifest` /
@@ -74,7 +73,7 @@ installation. It did not add no-sandbox/platform-app/JIT privileges or change
 global jailbreak settings. This does **not** establish that normal stock
 development-signed apps need or may request that private entitlement.
 
-The explicit scene configuration used:
+The app used this scene configuration.
 
 ```xml
 <key>UIApplicationSceneManifest</key>
@@ -96,104 +95,75 @@ The explicit scene configuration used:
 CFFI initially crashed in its closure preparation. Enabling its Apple/libffi
 trampoline-table path made both a native call and callback work without JIT.
 curl-cffi passed certificate-verified synchronous and asyncio requests.
-cryptography passed Ed25519 and AES-GCM probes. The OpenSSL legacy-provider
-warning was recorded rather than hidden; legacy algorithms were not tested.
+cryptography passed Ed25519 and AES-GCM probes. OpenSSL reported that its legacy provider was unavailable.
+We didn't test legacy algorithms.
 
 The first phone download was 445,108,800 bytes of MPEG-TS with an `.mp4` name.
 Apple reported it unreadable/unplayable. Standard embedded Python could not
 launch a desktop FFmpeg subprocess, so a CPython extension linked static FFmpeg
 libraries and copied the encoded streams into a faststart MP4.
 
-Remux took 4.893 s; output with metadata and a generic PNG cover was
+The remux took 4.893 seconds. The MP4 with metadata and a PNG cover was
 431,414,546 bytes, duration 1034.733333 s, H.264 1280×720/30fps and stereo AAC.
 AVFoundation decoded audio and video. Full independent decoding counted
 31,040 video / 44,562 audio frames, zero corrupt packets, zero decoding errors
 and zero timestamp regressions. A single cover-art timescale probe warning
-was retained in the report. The user confirmed playback with sound and a
-fresh app download that remuxed automatically.
+appeared in the report. A second download remuxed automatically and played with sound.
 
 ## 30 October — stock-iOS IPA preparation
 
-A separate **PornFetch Test** IPA was prepared for iLoader on Arch Linux,
-then SideStore. Its ID is `local.asuna.PornFetch.Sideload`; the original
-jailbreak installation was left alone. No Apple signing identity was configured
-on the Mac, so this is a re-signable ad-hoc package, not a provisioned distribution build.
+We packaged a separate app for re-signing with iLoader or SideStore.
+It used a new bundle ID so the test would leave the original installation
+intact. The Mac had no Apple signing identity.
 
-Packaging found and corrected:
+The packaging checks exposed five problems.
 
-- Original jailbreak signatures were not valid Apple-tool signatures.
-- The private GPU entitlement must not be carried into stock provisioning.
-- 74 extension frameworks declared `APPL`; the packaged copy normalizes them to `FMWK`.
-- Copied `.o`, static/linker/CMake build artifacts do not belong in the runtime bundle.
-- `codesign`'s default entitlement display was human-readable `[Dict]`;
-  `--xml` produced parseable plist output.
+- The original signatures failed verification with Apple's tools.
+- The private GPU entitlement had to be removed for stock iOS.
+- 74 extension frameworks declared `APPL`. The packaged copy uses `FMWK`.
+- Object files, static libraries and CMake files had been copied into the app.
+- `codesign` printed entitlements as `[Dict]`. Adding `--xml` produced a readable plist.
 
-The resulting IPA is **93,709,928 bytes** (89.37 MiB), with 75 embedded
-frameworks and 8,300 ZIP entries. Its SHA-256 is
-`b45ae5db0a9957d14ec1c364ab36716353fb23dc8722cda100acf970beafc1b3`.
-All 76 executable images were ARM64 device iOS: 7 minimum-15 images and
-69 minimum-13 images. The app advertises minimum iOS 15. Every nested
-signature, `.fwork` path and archive CRC passed; the uploaded digest matched.
+The corrected IPA contained 75 embedded frameworks. All 76 executables
+targeted ARM64 devices and the app required iOS 15. The signatures,
+`.fwork` paths and ZIP checks passed. This app still needs an installation
+test on stock iOS. The next day's phone test used a different app.
 
-**No stock-device installation or runtime result has been received.** This
-must remain separate from the jailbreak proof. Background downloads and
-memory-pressure behavior also remain unverified.
+### Checks on the build scripts
 
-## Guide repository adaptation
-
-The Android guide was cloned at commit `ec8b41c` and its history/layout retained:
-README, current notes, runtime chapter, source-build chapters and `scripts/`.
-Android helpers were replaced by iOS equivalents; the historical 6.11 filename
-now explains why no 6.11 iOS recipe is claimed. Donation/support links are retained.
-
-Unlike the original lab scripts, the new helpers use configurable work roots,
-explicit target selection and a source/hash manifest rather than a personal
-username, simulator UUID or phone address. They do not install to a phone,
-change global Xcode selection, or run live provider/account tests automatically.
-
-The generalized source-build helpers are adaptations of commands that built
-the reference artifacts. Do not interpret syntax/audit checks as a second
-clean source build or a completed three-target runtime matrix. Guide-specific
-verification details are recorded alongside the scripts and in the publishing commit.
-
-Guide-specific checks on 30 October:
-
-- Python sources and documented shell blocks parse; shell helpers parse under macOS Bash 3.2.
+- Python sources and shell examples parsed successfully. The helpers also parsed in macOS Bash 3.2.
 - The device wheel pair passes inspection of 3,573 selected Mach-O objects, all minimum iOS 15.
 - The Intel simulator pair passes 8,331 selected objects, maximum minimum iOS 18. Embedded
-  FFmpeg XCFrameworks have additional slices; the auditor selects them using metadata.
+  FFmpeg XCFrameworks contain extra slices. The audit uses metadata to select the right ones.
 - Python device, ARM simulator and Intel simulator slices pass metadata/header/platform audits.
 - The auditor correctly rejects the official Intel wheels when asked for a maximum iOS 15 minimum.
 - The copied legacy Qt patch reverse-applies cleanly to the actual patched source used for the build.
 - The generic IPA helper packages the reference device app with 75 normalized frameworks,
   valid relative extension markers, empty entitlements, verified signatures and valid ZIP CRCs.
-- The new minimal Hello World generates an Xcode project and **builds successfully for the Intel
-  simulator**. This check does not claim a new human runtime/touch test of that example.
-- The generic simulator destination initially attempted ARM64 as well as Intel; the quickstart now
-  selects `ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES`. With Xcode signing disabled, CPython's own build phase
-  also needed explicit `EXPANDED_CODE_SIGN_IDENTITY=-` instead of an empty identity. Both fixes are documented.
+- The counter generated an Xcode project and built for the Intel simulator.
+  This check stopped at compilation.
+- Xcode's generic simulator destination tried to build for both CPU types.
+  On Intel, `ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES` limited it to one.
+  With Xcode signing disabled, the Python build phase also needed
+  `EXPANDED_CODE_SIGN_IDENTITY=-`.
 - Local Markdown paths/anchors and public checksum endpoints for all three wheel targets were checked.
 
-Machine-readable results: [`scripts/validation.json`](scripts/validation.json).
+See the [validation data](scripts/validation.json) for the individual checks.
 
 ## 31 October — full matrix and stock-device test
 
-The fresh full-module Qt/PySide 6.12.0 device kit and ARM64 simulator kit
-have completed their builds and binary audits. Each contains 52 supported
-Qt bindings, the QtQmlFeatures/QtAsyncio helpers, 105 QML modules and 314
-translation catalogs. All-module applications link for both ARM64 targets.
-The Intel simulator build is still in progress; the complete release is
-not published yet.
+The [full release](MATRIX_RELEASE_RESULTS.md) includes Qt and PySide6 6.12.0
+for the phone and both simulator architectures. The test app linked on all
+three targets. The Intel simulator ran the import test but produced a black
+screenshot. The ARM64 simulator build was checked at link time only.
 
-The fresh device test app was packaged as `PySideMatrixSmoke-ios15.ipa`
+The device test app was packaged as `PySideMatrixSmoke-ios15.ipa`
 for re-signing, with minimum iOS 15, 69 embedded frameworks and empty ad-hoc
 entitlements. Its input SHA-256 is
 `5e90a1ed23ffd4177327aa2baa1b376db7407e569e7eaabe106dcfdb6369cfa2`.
-The user installed it on the non-jailbroken iPhone 7 running iOS 15.8.8
-and confirmed all module imports and the working tap counter. This is a
-stock-device Python/Qt import, window and touch test; it does not exercise
-every module's hardware, media or networking features. It also does not
-establish a stock-device result for the separate PornFetch application IPA.
+After re-signing, the app ran on a stock iPhone 7 with iOS 15.8.8. All 52
+bindings imported and the tap counter worked. Testing individual hardware,
+media and networking features requires separate checks.
 
 The source and deployment patches now include UiTools' `libuiplugin.a`
 and link it and `libpyside6remoteobjects.a` when their modules are used.
@@ -201,16 +171,6 @@ The generic IPA helper fills in Qt's missing scene delegate even when the
 generated plist already has a scene manifest. Document sharing can be
 enabled to retrieve the smoke application's JSON report and log.
 
-See [the full matrix workflow](RELEASE_MATRIX.md) for sources, exclusions,
-patches and verification details.
-
-## Artifacts and provenance
-
-The [public application lab source snapshot](https://github.com/EchterAlsFake/Porn_Fetch/tree/ios/iphone7-port-snapshot-2026-10-28/ios-lab)
-contains the original scripts/reports. Its large build-state archive and IPA
-were placed in a **draft** release visible to the maintainer; public readers
-should not rely on access to those assets. This guide supplies public-source
-recipes, the actual Qt compatibility patch and a generic FFmpeg bridge instead.
-
-No private SSH keys, GPG keys, Apple credentials, personal runtime databases,
-downloaded media or signed media URLs are included in this guide.
+See the [build instructions](RELEASE_MATRIX.md), [final validation data](scripts/matrix-validation.json)
+and [release files](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315)
+for the source archives, checksums and test IPA.

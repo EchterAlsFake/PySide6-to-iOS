@@ -1,128 +1,76 @@
-# PySide6 on iOS
+# Manual iOS deployment with Xcode
 
-## Building an app with Python dependencies
+To get a screenshot or an IPA without owning a Mac, [start with the CLI](README.md#get-started).
+For an app with third-party Python packages, see the [dependency guide](TOOLCHAIN.md).
+Use this page when you want to inspect or customize the generated Xcode project.
 
-Start with the [device dependency toolchain](TOOLCHAIN.md). It resolves an
-application's `pyproject.toml` for ARM64 iOS, verifies wheels, builds supported
-native extensions, and checks the resulting app or IPA. The
-[example](examples/dependencies/) exercises HTTPS libraries, HTML parsing and
-cryptography without downloading application data. Porn Fetch is the first
-downstream integration. Other projects can run the tools independently.
+Qt's `pyside6-ios-deploy` generates an Xcode project. Xcode then compiles a
+launcher, links Qt and bundles your Python code. The example uses the
+[Qt Quick counter](scripts/examples/hello/) with PySide6 6.12.0 and Python
+3.15.2. The original [iPhone 7 tests](CURRENT_BUILD_NOTES.md) used Python
+3.15.0rc2. See [test results by version](MATRIX_RELEASE_RESULTS.md).
 
-The current candidate uses Python 3.15.2 and Qt 6.12.0. The historical device
-results below refer to the original 3.15.0rc2 runtime. They do not establish
-device compatibility for a newly built kit.
+This unofficial guide was written with AI assistance. For platform details,
+see [Qt's deployment tool](https://doc.qt.io/qtforpython-6/deployment/deployment-pyside6-ios-deploy.html),
+[Qt for iOS](https://doc.qt.io/qt-6/ios.html) and
+[CPython on iOS](https://docs.python.org/3.15/using/ios.html).
 
-# Disclaimer
-This guide exists, because I wanted to port my Porn Fetch app to iOS. I have no idea about Apple's eccosystem and I do not own a real mac, nor a modern iPhone. I can not assist you if anything breaks. This guide is intended to help you, not to replace Qt's own guidance!
+## Environment Setup (Xcode/SDK)
 
-> [!CAUTION]
-> This guide is heavily AI assisted, but verified by a human (me lol) on real hardware.
-> I have successfully ported my Porn Fetch project to iOS. In this guide I have published the concrete steps on how I and GPT6-Astra got that working.
+Start in a checkout of this repository on a Mac. Keep the same terminal open
+throughout the steps. Install Xcode, open it once to finish setup and install
+an iOS runtime in **Settings → Components** if you plan to use Simulator.
+The original build used Xcode 26.3 with the 26.2 SDKs. Allow several tens of
+GB for Xcode, simulator data and intermediate files.
 
-# Setup
-- Arch Linux
-- Virtualized macOS from: https://github.com/notAperson535/OneClick-macOS-Simple-KVM
-- XCode 26.3
-- iPhone 7 (Jailbroken) with Palera1n on iOS 15.8.8
-- iPhone 7 (not jailbroken) on iOS 15.8.8 too
+Install the tools with [Homebrew](https://brew.sh/). Python 3.13 runs the
+deployment scripts on the Mac. The app embeds its own copy of Python 3.15.2.
 
-> [!NOTE]
-> This guide is **unofficial** and not affiliated with Qt. It mirrors the structure of
-> [PySide6-to-Android](https://github.com/EchterAlsFake/PySide6-to-Android), adapted from our iOS build work.
-> Authoritative references:
-> - [Qt's iOS deployment tool](https://doc.qt.io/qtforpython-6/deployment/deployment-pyside6-ios-deploy.html)
-> - [Qt for iOS](https://doc.qt.io/qt-6/ios.html)
-> - [CPython on iOS](https://docs.python.org/3.15/using/ios.html)
+```bash
+brew install cmake ninja git python@3.13 pkgconf autoconf automake libtool gh gnupg zstd
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcodebuild -version
+xcrun --sdk iphoneos --show-sdk-path
+xcrun --sdk iphonesimulator --show-sdk-path
+```
 
-> [!IMPORTANT]
-> Read the guide end-to-end. iOS is not Android with a different filename: device and simulator
-> binaries differ, Qt/PySide are linked statically, native Python extensions need framework packaging,
-> and a stock phone requires Apple signing/provisioning.
+On Intel, you may need to download the universal simulator runtime.
 
----
-
-## Supported Versions
-
-| Component | Reference build | Meaning |
-| --- | --- | --- |
-| Qt / PySide6 / shiboken6 | **6.12.0**, matching versions | Reference iOS deployment toolchain |
-| Host | Intel macOS 15.7.2 VM | Apple Silicon needs a different simulator target |
-| Xcode | **26.3**, iPhoneOS/Simulator **26.2** SDKs | Full Xcode, not just Command Line Tools |
-| Host Python | **3.13.16** | Runs tools; does not become the embedded interpreter |
-| Embedded Python | **3.15.0rc2**, `cp315-cp315` | Pinned reference; not Android's `cp310-abi3` wheels |
-| Official Qt baseline | **iOS 18+** | [Supported platforms](https://doc.qt.io/qt-6/supported-platforms.html) |
-| Experimental legacy target | **iOS 15.0**, ARM64 | Custom source build/patch; iPhone 7, iOS 15.8.8, palera1n rootless |
-
-Python 3.15.0rc2 is the exact embedded release used here, not advice to replace a newer host Python.
-Changing it requires matching wheels and native extensions.
-
-**Verified:** Intel simulator launch; physical Python + Qt; Material/QML rendering and touch;
-CFFI callbacks; chompjs; selectolax; curl-cffi sync/async HTTPS; cryptography; a real application's
-download → in-process FFmpeg remux → video/audio playback workflow on the jailbroken iPhone 7.
-
-**Prepared, not runtime-verified:** the PornFetch stock-iOS IPA for iLoader/SideStore. Its layout, nested
-signatures and archive integrity pass checks. Stock installation, rendering and downloads still
-need testing. Apple Silicon simulator and clean rebuilds of all generalized helpers are not claimed verified.
-
-**31 October update:** the fresh full-matrix test IPA imports all **52 bindings**
-and has a working tap counter on the **non-jailbroken iPhone 7 / iOS 15.8.8**,
-as confirmed by the user. That result applies to the matrix test app; the
-separate PornFetch stock-iOS IPA still needs its own runtime test.
-
----
-
-## Table of Contents
-
-- [Overview](#overview)
-- [Get Prebuilt iOS Wheels](#get-prebuilt-ios-wheels)
-- [Environment Setup (Xcode/SDK)](#environment-setup-xcodesdk)
-- [Build the App / IPA](#build-the-app--ipa)
-  - [Configure `pysidedeploy.spec`](#configure-pysidedeployspec)
-  - [Optional: Generate config before the project](#optional-generate-config-before-the-project)
-  - [Run the final build](#run-the-final-build)
-  - [Install & Debug on Device](#install--debug-on-device)
-- [Common Errors & Fixes](#common-errors--fixes)
-- [Debugging Strategy (Highly Recommended)](#debugging-strategy-highly-recommended)
-- [Building Qt and the Wheels Yourself](#building-qt-and-the-wheels-yourself)
-- [Contributing](#contributing)
-- [Support](#support)
-
----
-
-## Overview
-
-An iOS app embeds Python. `pyside6-ios-deploy` generates an **Xcode project**, not a finished IPA.
-Xcode builds a native launcher, links the selected Qt/PySide/plugins, and bundles the runtime and code.
-
-| Wheel platform | CPU | Destination | Reference status |
-| --- | --- | --- | --- |
-| `ios_arm64` | ARM64 | Physical iPhone/iPad | Custom iOS 15 build verified on jailbroken phone |
-| `ios_arm64_simulator` | ARM64 | Apple Silicon simulator | Documented, not exercised on this Intel host |
-| `ios_x86_64_simulator` | x86_64 | Intel simulator | Prebuilt-wheel path verified |
-
-An ARM64 simulator wheel is **not** an ARM64 device wheel. The CPU matches; the platform/ABI does not.
-Keep target Qt prefixes, unpacked wheel caches and build directories separate.
-
----
+```bash
+xcodebuild -downloadPlatform iOS -architectureVariant universal
+xcrun simctl list runtimes
+xcrun simctl list devices available
+```
 
 ## Get Prebuilt iOS Wheels
 
-For the experimental **iOS 15** matrix, use the
-[6.12.0 iOS 15 release](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315).
-It supplies matching wheel pairs and static Qt SDKs for devices and both
-simulator CPUs, plus the Intel host kit, Python runtime, corresponding source,
-patches and build evidence. See [the full matrix guide](RELEASE_MATRIX.md)
-for module scope and the deployment-tool patch, and
-[the release results](MATRIX_RELEASE_RESULTS.md) for per-target validation.
+Pick the destination first. The simulator and a real iPhone need different
+wheels even when both use ARM64.
 
-From this repository, download just your wheel pair and verification files:
+| Destination | `TARGET` |
+| --- | --- |
+| Simulator on Apple Silicon | `ios_arm64_simulator` |
+| Simulator on Intel | `ios_x86_64_simulator` |
+| Physical iPhone or iPad | `ios_arm64` |
+
+The example selects Apple Silicon. Change `TARGET` below for a different
+destination. Then choose **one** of the two download options. Keep each
+wheel pair in its own folder.
 
 ```bash
 export GUIDE_ROOT="$PWD"
 export WORK_ROOT="$GUIDE_ROOT/work"
-export TARGET=ios_x86_64_simulator
+export TARGET=ios_arm64_simulator
 mkdir -p "$WORK_ROOT/wheels/$TARGET"
+```
+
+### Project wheels for iOS 15 and later
+
+The [experimental iOS 15 release](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315)
+includes matching PySide6 and Shiboken wheels for all three targets. Sign in
+with `gh auth login`, then download and check the pair for your target.
+
+```bash
 gh release download 6.12.0-ios15-cp315 --repo EchterAlsFake/PySide6-to-iOS \
     --dir "$WORK_ROOT/wheels/$TARGET" \
     --pattern "*-$TARGET.whl" --pattern SHA256SUMS --pattern SHA256SUMS.asc
@@ -133,80 +81,39 @@ python3.13 scripts/check-ios-wheels.py "$WORK_ROOT/wheels/$TARGET" --target "$TA
 The checksum file is GPG-signed with fingerprint
 `7082BBFF855D47C6BB13C3BF6AC58B8CA26D1C5F`. With that public key in your
 keyring, run `gpg --verify SHA256SUMS.asc SHA256SUMS` in the download directory.
-Checksums alone verify file integrity; verify the signature to check its signer.
+Use the checksums to detect damaged files and the signature to verify the signer.
 
-### Official upstream wheels
+### Official Qt wheels for iOS 18 and later
 
-Get matching **iOS** PySide6/shiboken6 wheels. Desktop wheels installed with `pip` supply host tools.
-Do not install target wheels into the host environment.
-
-Public archive: `https://download.qt.io/official_releases/QtForPython/`.
-The 6.12.0 / Python 3.15 pair uses:
-
-```text
-pyside6-6.12.0-6.12.0-cp315-cp315-ios_arm64.whl
-shiboken6-6.12.0-6.12.0-cp315-cp315-ios_arm64.whl
-
-pyside6-6.12.0-6.12.0-cp315-cp315-ios_arm64_simulator.whl
-shiboken6-6.12.0-6.12.0-cp315-cp315-ios_arm64_simulator.whl
-
-pyside6-6.12.0-6.12.0-cp315-cp315-ios_x86_64_simulator.whl
-shiboken6-6.12.0-6.12.0-cp315-cp315-ios_x86_64_simulator.whl
-```
-
-Download a pair and verify its published checksums:
+The [Qt archive](https://download.qt.io/official_releases/QtForPython/)
+provides matching wheels for [Qt's supported platforms](https://doc.qt.io/qt-6/supported-platforms.html).
+Download the iOS wheels as files. The next step installs the host tools separately.
 
 ```bash
-export GUIDE_ROOT="$PWD"  # run from this repository
-export WORK_ROOT="$GUIDE_ROOT/work"
-export TARGET=ios_x86_64_simulator  # Intel; select the appropriate row above
-mkdir -p "$WORK_ROOT/wheels/$TARGET"
-cd "$WORK_ROOT/wheels/$TARGET"
-for package in pyside6 shiboken6; do
-    wheel="$package-6.12.0-6.12.0-cp315-cp315-$TARGET.whl"
-    url="https://download.qt.io/official_releases/QtForPython/$package/$wheel"
-    curl -fL --retry 3 "$url" -o "$wheel"
-    curl -fL --retry 3 "$url.sha256" -o "$wheel.sha256"
-    shasum -a 256 -c "$wheel.sha256"
-done
-cd "$GUIDE_ROOT"
-python3.13 scripts/check-ios-wheels.py "$WORK_ROOT/wheels/$TARGET" --target "$TARGET"
+(
+    set -e
+    cd "$WORK_ROOT/wheels/$TARGET"
+    for package in pyside6 shiboken6; do
+        wheel="$package-6.12.0-6.12.0-cp315-cp315-$TARGET.whl"
+        url="https://download.qt.io/official_releases/QtForPython/$package/$wheel"
+        curl -fL --retry 3 "$url" -o "$wheel"
+        curl -fL --retry 3 "$url.sha256" -o "$wheel.sha256"
+        shasum -a 256 -c "$wheel.sha256"
+    done
+    python3.13 "$GUIDE_ROOT/scripts/check-ios-wheels.py" "$PWD" --target "$TARGET"
+)
 ```
 
-The upstream `qtpip download PySide6 --ios --arch arm64 --platform device` route is another option.
-Here, qtpip 0.2.0 requested commercial credentials and direct public files worked. That observation
-does not establish access to every Qt package or future download.
+## Prepare Python and the deployment tools
 
-Official upstream wheels keep Qt's newer iOS baseline. For iPhone 7/iOS 15,
-use this repository's experimental release or the
-[custom source-build path](SOURCE_BUILD_6.12.md#experimental-ios-15-path).
-
----
-
-## Environment Setup (Xcode/SDK)
-
-### Install base dependencies (macOS)
-
-Install full Xcode and open it once to finish initial setup. With Homebrew already available:
+From the repository root, [prepare the embedded Python runtime](RUNTIME_BUILD.md#prepare-and-audit-pythonxcframework).
+The script downloads Python 3.15.2 and checks the archive against the project's
+pinned checksum. Install Qt's deployment tools in a separate environment.
 
 ```bash
-brew install cmake ninja git python@3.13 pkgconf autoconf automake libtool gh gnupg zstd
-```
-
-Select Xcode **for this terminal**, without changing the whole machine:
-
-```bash
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-# If kept in Downloads:
-# export DEVELOPER_DIR="$HOME/Downloads/Xcode.app/Contents/Developer"
-xcodebuild -version
-xcrun --sdk iphoneos --show-sdk-path
-xcrun --sdk iphonesimulator --show-sdk-path
-```
-
-Keep the deployment virtualenv outside the app's own folder:
-
-```bash
+export PYTHON_XCFRAMEWORK="$WORK_ROOT/python/3.15.2/Python.xcframework"
+bash scripts/build-ios-runtime.sh
+bash scripts/check-ios-runtime.sh "$PYTHON_XCFRAMEWORK" "$TARGET"
 python3.13 -m venv "$WORK_ROOT/venvs/deploy"
 source "$WORK_ROOT/venvs/deploy/bin/activate"
 python -m pip install 'PySide6-Essentials==6.12.0'
@@ -215,80 +122,67 @@ python -m pip install -r "$requirements"
 pyside6-ios-deploy --help
 ```
 
-On Intel, install an Intel-capable simulator runtime. This can be a large download:
-
-```bash
-xcodebuild -downloadPlatform iOS -architectureVariant universal
-xcrun simctl list runtimes
-xcrun simctl list devices available
-```
-
-The reference used 16 GB RAM and later 8 virtual CPUs. Extra RAM was unnecessary; disk space mattered
-more. Keep tens of GB free for SDKs, Qt objects and intermediates. The retained lab was about 21 GB,
-excluding Xcode and simulator data. Build as your normal graphical-login user, not root.
-
----
+If your app uses UiTools or Remote Objects, apply the
+[deployment tool patch](RELEASE_MATRIX.md) before generating the project.
 
 ## Build the App / IPA
 
 ### Configure `pysidedeploy.spec`
 
-There is no `buildozer.spec` for this route. Useful `[ios]` options in `pysidedeploy.spec` are:
-
-- `wheel_pyside`, `wheel_shiboken`: matching files; their platform tags choose the destination.
-- `xcframework_path`: official Python runtime or the tool's automatically populated cache.
-- `bundle_id`: your unique reverse-DNS identifier.
-- `team_id`, `signing_style`: your Apple team and signing configuration.
-- `deployment_target`: normally leave empty for Qt's baseline; lower only with a compatible rebuilt kit.
-- `entitlements`: optional plist; stock provisioning must authorize requested entitlements.
-
-`[qt] modules` and `qml_files` control which bindings/resources are linked and registered. Inspect
-generated `main.mm` when an import or QML plugin is missing: static registration happens before Python starts.
-
-### Optional: Generate config before the project
-
-Use upstream `--init`; an interactive pause patched into the deployment script is unnecessary:
+Copy the counter into a separate folder for your destination. Choose a unique
+bundle ID if you plan to install it. The explicit `--xcframework-path` keeps
+the app on Python 3.15.2. Without it, Qt's 6.12.0 deployment tool downloads an
+older release candidate.
 
 ```bash
-mkdir -p "$WORK_ROOT/apps/hello"
-cp "$GUIDE_ROOT/scripts/examples/hello/"* "$WORK_ROOT/apps/hello/"
-cd "$WORK_ROOT/apps/hello"
+mkdir -p "$WORK_ROOT/apps/hello-$TARGET"
+cp "$GUIDE_ROOT/scripts/examples/hello/"{main.py,Main.qml} "$WORK_ROOT/apps/hello-$TARGET/"
+cd "$WORK_ROOT/apps/hello-$TARGET"
 pyside6-ios-deploy main.py --init --name HelloIOS \
+    --xcframework-path "$PYTHON_XCFRAMEWORK" \
     --bundle-id com.example.HelloIOS \
     --wheel-pyside "$WORK_ROOT/wheels/$TARGET/pyside6-6.12.0-6.12.0-cp315-cp315-$TARGET.whl" \
     --wheel-shiboken "$WORK_ROOT/wheels/$TARGET/shiboken6-6.12.0-6.12.0-cp315-cp315-$TARGET.whl"
-# Review pysidedeploy.spec; add your own [ios] team_id for device signing.
+```
+
+Open `pysidedeploy.spec` and check the `[ios]` settings.
+
+- `wheel_pyside` and `wheel_shiboken` must match the destination.
+- `xcframework_path` points to the Python runtime.
+- `bundle_id` identifies the app. For Xcode signing, set `team_id` and `signing_style`.
+- Leave `deployment_target` empty to use the minimum supported by the selected Qt build.
+- If you supply an `entitlements` file, your provisioning profile must allow those capabilities.
+
+Under `[qt]`, check `modules` and `qml_files` for imports and plugins.
+Generate the Xcode project from the saved settings.
+
+```bash
 pyside6-ios-deploy -c pysidedeploy.spec
 ```
 
-`--init` still validates/unpacks wheels and may download Python. Later, pass `-c` explicitly to
-reuse config without repeating wheel arguments. It is not an offline no-op.
-
 ### Run the final build
 
-Open `deployment/$TARGET/HelloIOS.xcodeproj` in Xcode. Choose a destination matching your wheels.
-For an Intel simulator, a command-line build is:
+Open `deployment/$TARGET/HelloIOS.xcodeproj` in Xcode and choose the matching
+destination. To build for the **simulator** in the terminal, use this command.
+On an Intel Mac, change `ARCHS=arm64` to `ARCHS=x86_64`.
 
 ```bash
 xcodebuild -project "deployment/$TARGET/HelloIOS.xcodeproj" \
     -scheme HelloIOS -configuration Debug -sdk iphonesimulator \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$WORK_ROOT/derived/hello-$TARGET" \
-    ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO \
     CODE_SIGN_IDENTITY=- EXPANDED_CODE_SIGN_IDENTITY=- \
     EXPANDED_CODE_SIGN_IDENTITY_NAME=ad-hoc build
 ```
 
-For a stock device, configure **Signing & Capabilities** with your own team and unique ID. Use
-Xcode's archive/export workflow for a provisioned distribution IPA. No Apple signing identity was
-available in this VM; its experimental stock IPA instead needs iLoader/SideStore to re-sign it.
-GPG signing a Git commit does **not** sign an iOS app.
+Python's build phase signs extension frameworks even when Xcode signing is
+disabled. The explicit `-` identity avoids a missing keychain item error in
+the simulator build.
 
-The simulator command supplies `-` explicitly because CPython's build phase signs extension
-frameworks itself even when Xcode's own signing is disabled. An empty expanded identity caused
-“The specified item could not be found in the keychain.” These ad-hoc overrides are for the
-unsigned simulator/re-signing workflow, not a replacement for your stock-device identity.
-
-To package a built **device** `.app` for that re-signing workflow:
+For a **physical device**, use **Signing & Capabilities** to select your team
+and bundle ID. Use Xcode's archive and export tools for a provisioned IPA.
+If you plan to re-sign a device app with a sideloader, package the built
+`.app` using the helper below. Replace the sample path and bundle ID.
 
 ```bash
 python3.13 "$GUIDE_ROOT/scripts/package-ipa.py" \
@@ -297,16 +191,19 @@ python3.13 "$GUIDE_ROOT/scripts/package-ipa.py" \
     --bundle-id com.example.HelloIOS.Sideload --display-name 'Hello iOS Test'
 ```
 
-The helper copies the app, normalizes framework metadata, removes build-only objects, signs
-frameworks before the main app, and verifies the ZIP. Its **empty entitlements and ad-hoc signatures**
-still require Apple Account re-signing/provisioning. It cannot turn simulator code into device code.
-It removes the copied Qt build-kit `packages/PySide6/Qt/lib` tree while retaining QML resources;
-runtime dylibs must already be embedded in the app's `Frameworks` directory. Additional module
-stacks such as Qt Multimedia need their own dependency collection and are not a verified matrix here.
+The helper copies the app, fixes framework metadata, removes build files
+and checks the resulting ZIP. It signs frameworks and the app with ad hoc
+signatures and empty entitlements. [Sign the IPA with your Apple account](README.md#install-on-an-iphone)
+before installing it. A simulator build can't run on a phone.
+
+The helper removes `packages/PySide6/Qt/lib` and keeps the QML resources.
+Make sure runtime libraries are in `Frameworks` before packaging, especially
+if you use Qt Multimedia.
 
 ### Install & Debug on Device
 
-**Simulator:**
+For the **simulator**, replace `YOUR_SIMULATOR_UUID` with an ID from the device
+list and use the path to your simulator build.
 
 ```bash
 xcrun simctl list devices available
@@ -318,8 +215,8 @@ xcrun simctl install "$SIMULATOR_ID" /absolute/path/to/HelloIOS.app
 xcrun simctl launch --console "$SIMULATOR_ID" com.example.HelloIOS
 ```
 
-Use the ID in built `Info.plist`, not the process/display name. These overrides made Qt Quick render
-through OpenGL in the no-GPU Intel VM:
+Use the bundle ID from the built `Info.plist`. In the Intel VM without GPU
+support, these settings let Qt Quick render through OpenGL.
 
 ```bash
 SIMCTL_CHILD_QT_QUICK_BACKEND=rhi SIMCTL_CHILD_QSG_RHI_BACKEND=opengl \
@@ -327,38 +224,34 @@ SIMCTL_CHILD_QSG_RENDER_LOOP=basic \
 xcrun simctl launch --console "$SIMULATOR_ID" com.example.HelloIOS
 ```
 
-Those are **VM simulator overrides**. Do not force them onto the phone; the verified phone uses Metal.
+These graphics settings were specific to the Intel VM. Leave Metal enabled
+on the phone.
 
-**Stock phone:** use Xcode, or import the device IPA into [iLoader](https://github.com/nab138/iloader)
-or [SideStore](https://docs.sidestore.io/docs/installation/install) and let it re-sign with your account.
-Connect/trust the host, then trust the developer under Settings → General → VPN & Device Management
-if asked. iOS 15 has no iOS 16 Developer Mode switch. Stock installation does not use SSH.
-
-**Jailbreak experiment:** we used palera1n rootless, an SSH key, `ldid`, `/var/jb/Applications`,
-`uicache` and `uiopen`. This is separate from normal iOS deployment, not a PySide6 requirement.
-Rootless may provide `/var/jb/usr/bin/sh` instead of `/bin/sh`.
-See [current build notes](CURRENT_BUILD_NOTES.md#jailbreak-deployment-and-metal).
-
----
+For an **iPhone**, install from Xcode or use a sideloader such as
+[iLoader](https://github.com/nab138/iloader) or
+[SideStore](https://docs.sidestore.io/docs/installation/install). Follow
+the prompts to trust the computer and the developer. The
+[original jailbreak experiment](CURRENT_BUILD_NOTES.md#jailbreak-deployment-and-metal)
+used a different installation process. A standard phone can run a signed app.
 
 ## Common Errors & Fixes
 
 | Symptom | What to check |
 | --- | --- |
-| iOS SDK not found | Full Xcode and `DEVELOPER_DIR`, not only CommandLineTools |
-| `pip` rejects the target wheel | Expected; feed it to `pyside6-ios-deploy` |
-| ARM64 code cannot run on device | Device vs simulator platform: inspect `LC_BUILD_VERSION`, not only CPU |
-| Generic simulator build tries ARM64 with Intel wheels | Pass `ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES`; Apple Silicon uses `ARCHS=arm64` |
-| Minimum iOS rejected | Rebuild compatible Qt/PySide or use supported iOS; plist edits do not replace new APIs |
-| CMake cannot find target Python | Supply the `include/python3.15` and `lib/libpython3.15.dylib` compatibility view |
+| iOS SDK not found | Point `DEVELOPER_DIR` to the full Xcode installation |
+| `pip` rejects the target wheel | Pass the iOS wheel to `pyside6-ios-deploy` |
+| ARM64 code cannot run on device | Inspect `LC_BUILD_VERSION` to confirm the binary targets a device |
+| Generic simulator build tries ARM64 with Intel wheels | Pass `ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES` for Intel |
+| Minimum iOS rejected | Choose compatible wheels or rebuild Qt and PySide6 for that iOS version |
+| CMake cannot find target Python | Check the `include/python3.15` and `lib/libpython3.15.dylib` symlinks |
 | Quick wrappers cannot find OpenGL headers | Build `Core,Gui,Network,OpenGL,Svg,Qml,Quick,QuickControls2` in that order |
 | CFFI callback crashes in `ffi_prep_closure_loc` | Match CFFI Apple trampoline-table defines to target libffi |
-| Missing PySide/QML module | Check static registration/plugins; regenerate after changing module selection |
-| Missing certifi/data/`.dist-info` | Preserve package trees and metadata; `.py`-only copying is insufficient |
-| Read-only bundle writes | Use Documents/Application Support/Cache in the data container |
-| `subprocess` unavailable | Expected iOS restriction; use an in-process library such as the FFmpeg bridge |
-| `.mp4` will not play | Check container format; MPEG-TS renamed `.mp4` still needs remuxing |
-| Black screen with live process | Check scene/window exposure and Metal; offscreen painting is not screen presentation |
+| Missing PySide/QML module | Check which modules and plugins the launcher registers, then regenerate the project |
+| Missing certifi/data/`.dist-info` | Copy the complete package folder and its metadata |
+| Read-only bundle writes | Write to Documents, Application Support or Caches inside the app's data container |
+| `subprocess` unavailable | Use an in-process library such as the [FFmpeg bridge](RUNTIME_BUILD.md#in-process-ffmpeg-remuxing) |
+| `.mp4` will not play | Check the container format. A renamed MPEG-TS file still needs remuxing |
+| Black screen with live process | Check the scene, window visibility and Metal access |
 | IPA entitlement/signature error | Re-sign/provision, remove private jailbreak entitlements and verify every framework |
 | Python copy phase reports a missing keychain item | Supply the explicit ad-hoc expanded identity in the simulator command above |
 | Framework labeled `APPL` | Normalize to `FMWK` before signing |
@@ -366,10 +259,11 @@ See [current build notes](CURRENT_BUILD_NOTES.md#jailbreak-deployment-and-metal)
 
 ---
 
-## Debugging Strategy (Highly Recommended)
+## Debug startup failures
 
-Prove one layer at a time: UIKit → embedded Python → Qt window → QML/touch → native dependencies → full app.
-Write a local startup log before depending on external networking:
+Start with the counter. If that works, add your app's QML and native imports
+one at a time. To save startup errors on the device, write to the app's
+Documents folder before you make any network requests.
 
 ```python
 from pathlib import Path
@@ -388,57 +282,44 @@ print('Python entry reached', sys.version, sys.platform, flush=True)
 
 Wrap your own entry function in exception handling and log `traceback.print_exc()` before re-raising.
 For failures before Python starts, use Xcode's device console/crash organizer or macOS Console.
-On stock iOS, do not assume SSH exists.
+You can collect these logs without SSH.
 
 Our black-screen failure survived successful offscreen painting. Useful checks were
 `MTLCreateSystemDefaultDevice()`, window/scene attachment, exposure and actual frame presentation.
-The final touch counter was read back from the phone, not inferred from compilation.
+Reading the counter value back from the phone confirmed that taps reached Qt.
 
 ---
 
 ## Building Qt and the Wheels Yourself
 
-For all three iOS 15 targets and the full supported Qt-for-Python module set,
-use the separate [full release matrix workflow](RELEASE_MATRIX.md). The older
-helpers below build the minimal Quick stack used during the initial port.
-
-See [SOURCE_BUILD_6.12.md](SOURCE_BUILD_6.12.md): matching host tools, static device Qt, iOS 15
-compatibility changes, Python discovery, host Shiboken generator and binding order.
-[RUNTIME_BUILD.md](RUNTIME_BUILD.md) covers `.fwork` packaging, CFFI/libffi, selectolax/chompjs,
-curl-cffi, cryptography/OpenSSL and the FFmpeg extension.
-[SOURCE_BUILD_6.11.md](SOURCE_BUILD_6.11.md) retains the Android guide's historical chapter location
-while explicitly recording that no PySide6 6.11 iOS build is claimed.
+To build the full set of bindings for all three targets, follow the
+[release build guide](RELEASE_MATRIX.md). For the smaller Qt Quick build
+used in the original port, see the [Qt 6.12 source guide](SOURCE_BUILD_6.12.md).
+The [runtime guide](RUNTIME_BUILD.md) covers native extensions and FFmpeg.
+There is [no tested 6.11 build](SOURCE_BUILD_6.11.md).
+Open a fresh terminal in the repository root and choose one build.
 
 ```bash
-# Supported baseline; the first source build can take a long time.
+# Standard iOS 18 build
 TARGETS=ios_arm64 bash scripts/rebuild-ios-matrix.sh
+```
 
-# Experimental iPhone 7 path; use a different work root from an iOS 18 build.
+```bash
+# Experimental iOS 15 build in a separate directory
 WORK_ROOT="$PWD/work-ios15" IOS_DEPLOYMENT_TARGET=15.0 EXPERIMENTAL_IOS15=1 \
     TARGETS=ios_arm64 bash scripts/rebuild-ios-matrix.sh
 ```
 
-Audits check formats, platforms and deployment targets; they do not execute the app. Three iOS
-targets are not Android's multi-Python, four-ABI matrix.
-
----
-
 ## Contributing
 
-Open an issue/PR with your host architecture, Xcode/SDK, Qt/PySide, embedded Python ABI, wheel
-platform, deployment target and signing route. Say whether the device is jailbroken and report
-build, installation and runtime success separately. Stock-device and Apple Silicon results are welcome.
+For a GitHub build, include the command, the failing step and the relevant
+log excerpt. For a local build, include your Mac's CPU, Xcode and SDK versions.
+In both cases, share the Python and PySide6 versions and say whether you're
+targeting a simulator or a device. For installation or launch issues, include
+the iOS version and signing method. Remove credentials and personal details
+from logs before sharing them.
 
 ## Support
 
-A ⭐ helps others discover the guide. Detailed, dated evidence is in
-[CURRENT_BUILD_NOTES.md](CURRENT_BUILD_NOTES.md).
-
-## Donations
-
-If this saved you time, you can support the work through:
-
-- [PayPal](https://paypal.me/EchterAlsFake)
-- [Ko-Fi](https://ko-fi.com/echteralsfake)
-
-**Thank you very much <3**
+If this project saved you time, you can support it on
+[PayPal](https://paypal.me/EchterAlsFake) or [Ko-fi](https://ko-fi.com/echteralsfake).

@@ -24,7 +24,8 @@ if not BUNDLE.exists():
 def require_mac():
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise ValueError(
-            "Building needs an Apple Silicon Mac with Xcode. Use the GitHub Actions workflow or run pyside6-ios check here."
+            "Local builds need an Apple Silicon Mac with Xcode. Run pyside6-ios init --github, "
+            "push your app and run pyside6-ios github for an IPA or pyside6-ios github --simulator for a preview."
         )
     if not os.environ.get("DEVELOPER_DIR"):
         os.environ["DEVELOPER_DIR"] = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
@@ -73,6 +74,26 @@ def customize(project, xcode, payload, vendor, framework):
     if count != 1:
         raise ValueError("Expected one Copy Python Packages phase in the generated Xcode project.")
     pbx.write_text(text)
+
+
+def configure_launcher(path, simulator):
+    # PySide6 6.12's __feature_import__ can expose CPython 3.15 lazy from-import
+    # proxies as ordinary attributes (e.g. humanize.intcomma is then not callable).
+    # Keep ordinary lazy imports and run before the first user import.
+    startup = "__import__('sys').set_lazy_imports_filter(lambda src, mod, names: not names)\n"
+    if simulator:
+        # iOS routes Python to the system log. simctl captures file descriptors instead.
+        for fd, stream in ((1, "stdout"), (2, "stderr")):
+            startup += (
+                f"__import__('sys').{stream} = open({fd}, 'w', buffering=1, encoding='utf-8', "
+                "errors='backslashreplace', closefd=False)\n"
+            )
+    source = path.read_text()
+    before = "    int result = PyRun_SimpleFile("
+    if source.count(before) != 1:
+        raise ValueError("Unexpected PySide6 launcher. Check the generated main.mm entry point.")
+    setup = f"    if (PyRun_SimpleString({json.dumps(startup)}) != 0) {{ fclose(fp); return; }}\n"
+    path.write_text(source.replace(before, setup + before))
 
 
 def build(project, work, payload, modules, env, target, manifest):
@@ -138,6 +159,7 @@ def build(project, work, payload, modules, env, target, manifest):
     xcode = app / "deployment" / target / f"{project.title}.xcodeproj"
     customize(project, xcode, payload, work / "vendor", framework)
     sim = target.endswith("_simulator")
+    configure_launcher(xcode.parent / "main.mm", sim)
     sdk = "iphonesimulator" if sim else "iphoneos"
     destination = "generic/platform=iOS Simulator" if sim else "generic/platform=iOS"
     print(f"Compiling {project.title} for {sdk}…", flush=True)

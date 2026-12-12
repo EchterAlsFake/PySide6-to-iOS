@@ -7,7 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import chdir, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -43,6 +43,17 @@ class CommandTests(unittest.TestCase):
         message = self.run_cli("check", "--project", self.app, status=1)
         self.assertIn(".python-version", message)
         self.assertNotIn("Traceback", message)
+
+    def test_init_respects_custom_entry_and_shows_both_github_targets(self):
+        (self.app / "src").mkdir()
+        (self.app / "main.py").rename(self.app / "src/start.py")
+        with (self.app / "pyproject.toml").open("a") as stream:
+            stream.write('entry = "src/start.py"\n')
+        output = self.run_cli("init", "--github", self.app)
+        self.assertNotIn("app.py", output)
+        self.assertIn(f'pyside6-ios check --project "{self.app}"', output)
+        self.assertIn(f'pyside6-ios check --simulator --project "{self.app}"', output)
+        self.assertEqual(project.Project(self.app).entry, Path("src/start.py"))
 
     def test_generate_workflow_only_when_requested(self):
         workflow = self.app / ".github/workflows/iphone.yml"
@@ -148,3 +159,133 @@ class CommandTests(unittest.TestCase):
         self.run_cli("verify", app)
         (app / "packages/ok.py").unlink()
         self.assertIn("Missing staged", self.run_cli("verify", app, status=1))
+
+    def test_requirements_are_imported_once_and_qt_wheels_are_provided(self):
+        other = self.root / "Existing"
+        other.mkdir()
+        (other / "app.py").write_text("import requests")
+        requirements = other / "requirements.txt"
+        requirements.write_text(
+            "# desktop freeze\nPySide6==6.12.0\nPySide6_Addons==6.12.0\n"
+            "PySide6_Essentials==6.12.0\nshiboken6==6.12.0\n"
+            "requests>=2  # needed\nPillow; sys_platform == 'ios'\n"
+        )
+        self.assertIn("Imported requirements.txt once", self.run_cli("init", other))
+        self.assertEqual(project.Project(other).entry, Path("app.py"))
+        self.assertFalse((other / "main.py").exists())
+        requirements.write_text("changed")
+        self.assertIn("ignored", self.run_cli("init", other))
+        self.assertEqual(stage.project_inputs(other), ["requests>=2", 'Pillow; sys_platform == "ios"'])
+
+    def test_unsupported_requirements_fail_before_creating_files(self):
+        for line in ("-r base.txt", "--index-url https://example.com", "dep @ file:///something"):
+            (self.root / "requirements.txt").write_text(f"requests\n{line}")
+            error = self.run_cli("init", self.root, "--github", status=1)
+            self.assertIn("requirements.txt line 2", error)
+            self.assertFalse((self.root / "pyproject.toml").exists())
+            self.assertFalse((self.root / ".github").exists())
+
+    def test_validation_and_staging_use_the_same_extras(self):
+        config = self.app / "pyproject.toml"
+        config.write_text(
+            '[project]\nname="Test"\ndependencies=[" requests ", "skip"]\n'
+            '[project.optional-dependencies]\ngui=["PySide6","Pillow"]\nmore=["humanize"]\n'
+            '[tool.pyside6-ios]\nextras=["more"]\nexclude=["skip"]'
+        )
+        project.Project(self.app)
+        self.assertEqual(stage.project_inputs(self.app), ["requests", "humanize", "Pillow"])
+
+    def test_bad_settings_explain_the_fix_without_a_traceback(self):
+        config = self.app / "pyproject.toml"
+        base = config.read_text()
+        for setting, hint in (
+            ('recipes = ["my-package"]', "recipes.NAME"),
+            ('recipes.sample.script = "test.py"', "binary"),
+            ('extras = ["guui"]', "guui"),
+            ('modules = ["QtWidgets"]', 'Use "Widgets"'),
+            ('modules = ["WebEngineWidgets"]', "unavailable"),
+            ('include = ["imagse"]', "imagse"),
+            ('include = ["../outside"]', "inside"),
+            ('entry-point = "app.py"', "entry-point"),
+            ('entry = "C:/bad.py"', "forward slashes"),
+            ('extras = "gui"', "list"),
+            ("version = 1", "numeric iOS version"),
+        ):
+            with self.subTest(setting=setting):
+                config.write_text(base + setting + "\n")
+                message = self.run_cli("check", self.app, status=1)
+                self.assertIn(hint, message)
+                self.assertNotIn("Traceback", message)
+
+    def test_incomplete_or_malformed_pyproject(self):
+        for bad, hint in (
+            ("[tool.ruff]", "[project]"),
+            ("[project", "pyproject.toml"),
+            ('[project]\nname="app"\ndependencies="PySide6"', "list"),
+            ('[project]\nname="app"\ndependencies=["PySide6; sys_platform == \'win32\'"]', "for iOS"),
+        ):
+            with self.subTest(bad=bad):
+                (self.app / "pyproject.toml").write_text(bad)
+                self.assertIn(hint, self.run_cli("check", self.app, status=1))
+
+    def test_missing_imports_are_visible_without_executing_user_code(self):
+        (self.app / "main.py").write_text(
+            "import json, local\nfrom missing import thing\n"
+            "from PySide6 import QtWidgets\nraise Exception('do not run me')"
+        )
+        (self.app / "local.py").touch()
+        message = self.run_cli("check", self.app)
+        self.assertIn("imports missing", message)
+        self.assertNotIn("needs no extra packages", message)
+
+    def test_non_mac_next_steps(self):
+        with patch.object(sys, "platform", "linux"):
+            self.assertIn("init --github", self.run_cli("check", self.app))
+            self.run_cli("init", self.app, "--github")
+            self.assertIn("pyside6-ios github --simulator", self.run_cli("check", self.app, "--simulator"))
+            with patch("platform.system", return_value="Linux"):
+                self.assertIn("pyside6-ios github", self.run_cli("package", self.app, status=1))
+
+    def test_launcher_adds_compatibility_and_simulator_logging_before_app(self):
+        launcher = self.root / "main.mm"
+        original = "    int result = PyRun_SimpleFile(fp, name);"
+        for simulator in (True, False):
+            launcher.write_text(original)
+            apple.configure_launcher(launcher, simulator)
+            source = launcher.read_text()
+            self.assertLess(source.index("set_lazy_imports_filter"), source.index(original))
+            self.assertEqual("stderr" in source, simulator)
+        launcher.write_text("unknown generator")
+        with self.assertRaisesRegex(ValueError, "launcher"):
+            apple.configure_launcher(launcher, True)
+
+    def test_bad_manifest_and_file_in_place_of_folder(self):
+        message = self.run_cli("check", self.app / "main.py", status=1)
+        self.assertIn("app folder", message)
+        app = self.root / "Test.app"
+        app.mkdir()
+        (app / "Info.plist").touch()
+        self.assertIn("--manifest", self.run_cli("verify", app, status=1))
+        (self.root / "dependencies.json").write_text('{"files":[]}')
+        message = self.run_cli("verify", app, status=1)
+        self.assertIn("dependencies.json", message)
+        self.assertNotIn("Traceback", message)
+
+    def test_asyncio_uses_python_module_not_static_archive(self):
+        (self.app / "main.py").write_text("from PySide6 import QtAsyncio")
+        modules = project.Project(self.app).copy_app(self.root / "payload")
+        self.assertNotIn("Asyncio", modules)
+        self.assertIn("Core", modules)
+
+    def test_smoke_file_cannot_silently_run_the_wrong_project(self):
+
+        local = self.root / "smoke.py"
+        local.write_text("raise AssertionError")
+        inside = self.app / "smoke.py"
+        inside.write_text("assert 1")
+        with chdir(self.root):
+            message = self.run_cli("check", self.app, "--smoke", "smoke.py", status=1)
+            self.assertIn("two smoke tests", message)
+            self.assertIn("Host smoke test passed", self.run_cli("check", self.app, "--smoke", inside))
+            local.unlink()
+            self.assertIn("Host smoke test passed", self.run_cli("check", self.app, "--smoke", "smoke.py"))

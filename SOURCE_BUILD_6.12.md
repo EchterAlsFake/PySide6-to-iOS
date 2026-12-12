@@ -1,15 +1,15 @@
-# Source-build Qt 6.12 and PySide6 iOS wheels
+# Build a minimal Qt Quick kit for iOS
 
-For the full supported module set on device ARM64 and both simulator CPUs,
-see [RELEASE_MATRIX.md](RELEASE_MATRIX.md). This chapter retains the initial
-minimal Quick build for reference.
+For most apps, [use the prebuilt wheels with the CLI](README.md#get-started).
+To build all supported modules for devices and simulators, follow the
+[full build guide](RELEASE_MATRIX.md).
 
-This chapter mirrors the Android source-build guide, using the actual iOS
-reference: Qt/PySide 6.12.0, embedded CPython 3.15.0rc2 and an Intel macOS host.
-It has two paths: upstream iOS 18+ and the experimental iOS 15 patch used for
-the iPhone 7. Do not silently mix their installation prefixes.
+This page covers the smaller Qt Quick build from the [iPhone 7 experiment](CURRENT_BUILD_NOTES.md).
+The original build used Python 3.15.0rc2 on an Intel Mac. The scripts now
+prepare Python 3.15.2. Keep the upstream iOS 18 build and the experimental
+iOS 15 build in separate directories.
 
-## Toolchain versions
+## Original test environment
 
 | Component | Reference | Role |
 | --- | --- | --- |
@@ -19,10 +19,10 @@ the iPhone 7. Do not silently mix their installation prefixes.
 | Host Python | 3.13.16 | Runs generators/build scripts |
 | Embedded Python | 3.15.0rc2 | Official Python.xcframework, CPython ABI 315 |
 | Device | iPhone 7, ARM64 | iOS 15.8.8 with palera1n rootless |
-| Deployment minimum | 18.0 normally; 15.0 experimentally | Recorded in every native build |
+| Deployment minimum | 18.0, or 15.0 with patches | Recorded in every native build |
 
 The maintained scripts pin the source revisions and archive hashes in
-[`scripts/versions.json`](scripts/versions.json). The lab's exact source revisions were:
+[`scripts/versions.json`](scripts/versions.json). The original build used these commits.
 
 | Module | Commit |
 | --- | --- |
@@ -36,8 +36,8 @@ The maintained scripts pin the source revisions and archive hashes in
 ## Fetch and verify Qt 6.12.0
 
 The helpers shallow-clone upstream `v6.12.0` module repositories and verify
-the checked-out commit against the manifest. They refuse a different existing
-revision rather than resetting your sources. No personal machine paths or
+the checked-out commit against the manifest. If an existing checkout uses a different revision,
+the script stops and leaves your changes intact. No personal machine paths or
 root access are required.
 
 ```bash
@@ -49,7 +49,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcrun --sdk iphoneos --show-sdk-path
 ```
 
-These are the upstream iOS helper's expected prefix names:
+The scripts create the directory layout expected by Qt's iOS tools.
 
 ```text
 work/qt/6.12.0/macos/                 host tools
@@ -58,9 +58,8 @@ work/qt/6.12.0/ios_simulator_arm64/   Apple Silicon simulator kit
 work/qt/6.12.0/ios_simulator_x86_64/  Intel simulator kit
 ```
 
-Our adapted source-build driver passes explicit host/target paths, but retains
-that useful layout. Upstream `tools/cross_compile_ios/main.py --qt-install-path`
-expects the **root containing these directories**, not the device prefix itself.
+When using `tools/cross_compile_ios/main.py`, set `--qt-install-path` to
+the parent of these directories, `work/qt/6.12.0`.
 
 ## Build the host Qt tools
 
@@ -68,19 +67,17 @@ expects the **root containing these directories**, not the device prefix itself.
 bash scripts/build-qt-host.sh
 ```
 
-The order is Qt Base → ShaderTools → Declarative. Host tools provide `moc`,
-`rcc`, `qsb` and QML generators. Host and target Qt versions must match; the
-desktop PySide pip wheel is not a substitute for a same-version host Qt kit.
+The script builds Qt Base, ShaderTools and Declarative in order. These
+supply `moc`, `rcc`, `qsb` and the QML generators. Match the host and target
+Qt versions. A desktop PySide wheel alone lacks the required tools.
 
-The host build disables widgets/SQL/tests/examples and uses
-`FEATURE_qml_animation=OFF` for host Declarative. That was sufficient to retain
-the QML tools without building host Qt Quick in this experiment. It does not
-disable animation or Qt Quick in the target app. This is a minimal Quick stack,
-not a promise that every Qt module's host generators are installed.
+The host build skips Widgets, SQL, tests and examples. Setting
+`FEATURE_qml_animation=OFF` keeps the QML tools without building Qt Quick
+on the host. The target app can still use Qt Quick and animations.
 
 ## Build Qt for the device
 
-Normal supported baseline:
+Use the upstream iOS 18 baseline for a standard build.
 
 ```bash
 IOS_DEPLOYMENT_TARGET=18.0 bash scripts/build-qt-ios.sh ios_arm64
@@ -90,14 +87,12 @@ The script builds static Qt Base and then ShaderTools, Svg, Declarative and
 Core5Compat. The latter supplies GraphicalEffects used by the reference app.
 It passes iOS availability warnings as errors for C, C++, Objective-C and
 Objective-C++. Build output is isolated by target and deployment minimum.
-Use a new `WORK_ROOT` when switching minimums; do not install incompatible
-builds over an existing kit.
+Choose a new `WORK_ROOT` when changing the minimum iOS version.
 
 ### Experimental iOS 15 path
 
-Qt 6.12's documented minimum is **18**, not 15. The reference could not be
-ported simply by changing `MinimumOSVersion`: unavailable APIs were compiled
-into both platform and threading code.
+Qt 6.12 uses platform and threading APIs that iOS 15 lacks. Changing
+`MinimumOSVersion` alone leaves calls to those APIs in the binary.
 
 ```bash
 export WORK_ROOT="$GUIDE_ROOT/work-ios15"
@@ -110,18 +105,18 @@ bash scripts/build-qt-ios.sh ios_arm64
 The device script verifies and applies
 [`qtbase-ios15.patch`](scripts/patches/qtbase-ios15.patch), SHA-256
 `1a7a858d30f616d84e0b17c510fe64f88c449c932c0db776ae61ea0e9881ad63`.
-It is tied to the exact qtbase revision above. Already applied patches are
-recognized; conflicts stop the build.
+It is tied to the exact qtbase revision above. The script detects previous
+applications of the patch and stops on conflicts.
 
-The changes were required by real compiler/runtime failures:
+The patch addresses three compatibility issues.
 
-1. **Mutexes:** current `os_sync_*` futex calls require iOS 17.4. For earlier
+1. **Mutexes** — Current `os_sync_*` futex calls require iOS 17.4. For earlier
    deployment targets, select Qt's generic mutex path and restore the public
    Mach-semaphore implementation from upstream Qt 6.8.3. Update the futex and
-   `FutexAlwaysAvailable` decisions together; changing only a CMake minimum is insufficient.
-2. **Metal/HDR:** guard Metal 3 detection and newer HDR capabilities behind
+   `FutexAlwaysAvailable` decisions together.
+2. **Metal and HDR** — Guard Metal 3 detection and newer HDR capabilities behind
    runtime availability checks. Retain SDR and disable unsupported capabilities on older systems.
-3. **Platform APIs:** retain compatible calendar permissions, accessibility
+3. **Platform APIs** — Retain compatible calendar permissions, accessibility
    traits, Pencil hover/rotation and HDR behavior when newer APIs are unavailable.
 
 The patch retains upstream notices and uses public Mach APIs. It does not
@@ -130,14 +125,17 @@ validated across every iOS 15 device or Qt module.
 
 ## Build the wheels
 
-The convenience driver prepares the pinned official Python runtime, builds
-the host/target kits and produces one matching wheel pair per requested target:
+The following script runs all the steps, including Python setup and the host
+and target builds. Choose one command in a fresh terminal at the repository
+root. Each target produces a pair of wheels.
 
 ```bash
-# iOS 18 baseline:
+# iOS 18 baseline
 TARGETS=ios_arm64 bash scripts/rebuild-ios-matrix.sh
+```
 
-# iOS 15 experiment, separate work root:
+```bash
+# iOS 15 experiment
 WORK_ROOT="$PWD/work-ios15" IOS_DEPLOYMENT_TARGET=15.0 EXPERIMENTAL_IOS15=1 \
     TARGETS=ios_arm64 bash scripts/rebuild-ios-matrix.sh
 ```
@@ -146,10 +144,9 @@ The host deployment/generator environment and source-build environment are
 separate. The latter pins setuptools 78.1.0, packaging 24.2, build 1.2.2.post1
 and wheel 0.46.3 as in the working build. The generator is the official
 Shiboken 6.12 universal macOS wheel, verified against its pinned SHA-256.
-This host generator already links Clang statically; downloading another LLVM
-SDK was unnecessary. Its wrapper Qt/Clang search paths point to its bundled host Qt libraries.
+The generator links Clang statically and uses the bundled host Qt libraries.
 
-The critical target CMake settings are generated explicitly:
+The script generates these CMake settings for the iOS 15 device build.
 
 ```cmake
 include("/your/target/Qt/lib/cmake/Qt6/qt.toolchain.cmake")
@@ -163,37 +160,34 @@ set(Python_SOABI "cpython-315-iphoneos" CACHE STRING "" FORCE)
 ```
 
 The runtime helper creates the framework-backed include/library symlinks.
-Passing a raw framework filename to FindPython failed in the original build;
-the Unix-shaped view worked. Host Python 3.13 and target Python 3.15 are deliberately different.
+FindPython resolved the symlinks after failing to read the framework path
+directly. Python 3.13 runs the scripts. The target links Python 3.15.
 
-Build bindings in this order:
+Build OpenGL before Quick so the generated headers are available.
 
 ```text
 Core,Gui,Network,OpenGL,Svg,Qml,Quick,QuickControls2
 ```
 
-Quick before OpenGL produced missing generated-header includes. The driver
-uses the upstream `setup.py bdist_wheel` flags from the working build:
+The driver runs `setup.py bdist_wheel` with
 `--standalone`, `--no-qt-tools`, `--disable-pyi`, `--skip-mypy-test`,
 `--disable-numpy-support`, explicit host/target/Python paths and `--plat-name`.
 
-Outputs are under `work/wheels/<target>/`; logs under `work/logs/`.
-Compilation is not installation or runtime verification.
+Look for wheels under `$WORK_ROOT/wheels/<target>/` and logs under
+`$WORK_ROOT/logs/`. Test installation and launch separately.
 
 ## Matrix automation and audits
 
-There are **three platform/architecture choices and one pinned Python ABI**,
-not Android's 5 × 4 version/ABI matrix:
+Select the destinations you need. This example builds for a phone and an Intel simulator.
 
 ```bash
 TARGETS='ios_arm64 ios_x86_64_simulator' bash scripts/rebuild-ios-matrix.sh
 TARGETS='ios_arm64 ios_x86_64_simulator' bash scripts/check-ios-matrix.sh
 ```
 
-Select only targets you intend to build. Apple Silicon uses
-`ios_arm64_simulator`; it was not exercised in the Intel lab. The generalized
-simulator source-build branch is provided for reproducibility work, not marked
-as a completed source-build matrix. Our working Intel simulator used official wheels.
+On Apple Silicon, choose `ios_arm64_simulator` for the simulator. The original
+Intel simulator test used official Qt wheels. See the [full release results](MATRIX_RELEASE_RESULTS.md)
+for later tests with wheels built from source.
 
 The Python wheel auditor checks filename/internal tags, ZIP CRCs, CPU,
 Mach-O platform and deployment minimum. It reads static archive members and
@@ -203,15 +197,17 @@ the corresponding Python slice. Neither auditor executes target code.
 
 ## Known limitations
 
-- No Widgets, WebEngine, multimedia or other complete module matrix is claimed.
+- This minimal build leaves out Widgets, WebEngine and Multimedia.
 - Keep your modules/resources in the generated static registration list.
 - A source build can consume many GB of intermediates and run slowly in a VM.
 - Do not reuse desktop or simulator native extensions on the device.
-- Replacing target wheels may leave `_wheels` unpacked caches; remove only the
-  appropriate generated target cache and regenerate before trusting the result.
+- When replacing wheels, clear the matching generated `_wheels` cache and
+  regenerate the project.
 - Follow [RUNTIME_BUILD.md](RUNTIME_BUILD.md) for third-party dependencies.
 - Keep private jailbreak GPU entitlements out of stock-signed IPAs.
 
-Upstream sources: [Qt for iOS](https://doc.qt.io/qt-6/ios.html),
+## Upstream references
+
+[Qt for iOS](https://doc.qt.io/qt-6/ios.html),
 [PySide iOS deployment](https://doc.qt.io/qtforpython-6/deployment/deployment-pyside6-ios-deploy.html),
 [Qt platform support](https://doc.qt.io/qt-6/supported-platforms.html).

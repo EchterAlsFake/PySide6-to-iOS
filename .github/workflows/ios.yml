@@ -7,6 +7,10 @@ on:
         description: Directory containing the app
         type: string
         default: .
+      simulator:
+        description: Launch in an iPhone simulator and save a screenshot instead of building an IPA
+        type: boolean
+        default: false
   push:
     branches: [master]
   pull_request:
@@ -19,6 +23,7 @@ permissions:
 
 jobs:
   package:
+    if: ${{ !inputs.simulator }}
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -50,9 +55,9 @@ jobs:
         working-directory: ${{ env.PROJECT }}
         run: test ! -f .pyside6-ios/xcodebuild-iphoneos.log || tail -80 .pyside6-ios/xcodebuild-iphoneos.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
         with:
           name: ios-app
+          if-no-files-found: error
           include-hidden-files: true
           path: |
             ${{ env.PROJECT }}/dist/*.ipa
@@ -60,12 +65,25 @@ jobs:
             ${{ env.PROJECT }}/dist/dependencies.json
             ${{ env.PROJECT }}/dist/pylock.ios.toml
             ${{ env.PROJECT }}/.pyside6-ios/device.json
+      - name: Explain how to install the IPA
+        run: |
+          echo 'Download **ios-app** under Artifacts and unzip it. Re-sign the IPA inside `dist/` with your sideloader before installing it on an iPhone.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: ios-diagnostics
+          include-hidden-files: true
+          if-no-files-found: ignore
+          path: |
+            ${{ env.PROJECT }}/.pyside6-ios/device.json
+            ${{ env.PROJECT }}/.pyside6-ios/xcodebuild-iphoneos.log
 
   simulator:
-    if: github.repository == 'EchterAlsFake/PySide6-to-iOS'
+    if: inputs.simulator || github.repository == 'EchterAlsFake/PySide6-to-iOS'
     runs-on: macos-15
     timeout-minutes: 40
     env:
+      PROJECT: ${{ inputs.project || 'Hello' }}
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -77,20 +95,32 @@ jobs:
           phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r, group in json.load(sys.stdin)["devices"].items() if ".iOS-" in r for d in group if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$phone"
           echo "PHONE=$phone" >> "$GITHUB_ENV"
-      - name: Launch the starter and exercise Pillow inside the simulator
+      - name: Prepare the toolchain's own Pillow test
+        if: github.repository == 'EchterAlsFake/PySide6-to-iOS'
         run: |
           uv tool install --python 3.15.2 .
           pyside6-ios init Hello
           cp tests/simulator_probe.py Hello/
           cd Hello
-          sed -i '' 's/"PySide6==6.12.0"/"PySide6==6.12.0", "Pillow"/' pyproject.toml
+          sed -i '' 's/"PySide6==6.12.0"/"PySide6==6.12.0", "Pillow", "humanize"/' pyproject.toml
           sed -i '' '/raise SystemExit(app.exec())/i\
           import runpy\
           runpy.run_path(str(Path(__file__).with_name("simulator_probe.py")))
           ' main.py
-          SIMCTL_CHILD_QT_QUICK_BACKEND=software pyside6-ios run --device "$PHONE" --expect-file pillow-ok
+      - name: Install pyside6-ios
+        if: github.repository != 'EchterAlsFake/PySide6-to-iOS'
+        run: uv tool install --python 3.15.2 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master
+      - name: Launch the app in Simulator
+        working-directory: ${{ env.PROJECT }}
+        env:
+          SIMCTL_CHILD_QT_QUICK_BACKEND: software
+        run: |
+          args=(--device "$PHONE")
+          if [[ "$GITHUB_REPOSITORY" == "EchterAlsFake/PySide6-to-iOS" ]]; then args+=(--expect-file pillow-ok); fi
+          pyside6-ios run "${args[@]}"
+          echo 'Download **simulator-check** under Artifacts and open `screen.png` to see the app at startup.' >> "$GITHUB_STEP_SUMMARY"
       - name: Show simulator startup errors
-        if: failure()
+        if: failure() && github.repository == 'EchterAlsFake/PySide6-to-iOS'
         run: |
           xcrun simctl spawn "$PHONE" log show --last 2m --predicate 'process == "Hello_bin" OR process == "Hello"' --style compact | tail -80
           find ~/Library/Logs/DiagnosticReports -name 'Hello*.ips' -exec head -c 4000 {} \;
@@ -100,6 +130,8 @@ jobs:
           name: simulator-check
           include-hidden-files: true
           path: |
-            Hello/dist/simulator/screen.png
-            Hello/dist/simulator/*.log
-            Hello/.pyside6-ios/simulator.json
+            ${{ env.PROJECT }}/dist/simulator/screen.png
+            ${{ env.PROJECT }}/dist/simulator/stdout.log
+            ${{ env.PROJECT }}/dist/simulator/stderr.log
+            ${{ env.PROJECT }}/.pyside6-ios/simulator.json
+            ${{ env.PROJECT }}/.pyside6-ios/xcodebuild-iphonesimulator.log

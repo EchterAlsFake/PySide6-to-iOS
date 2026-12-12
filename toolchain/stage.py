@@ -19,6 +19,7 @@ else:
 
 TARGET = "arm64-apple-ios"
 SIMULATOR = "arm64-apple-ios-simulator"
+QT_DISTRIBUTIONS = {"pyside6", "pyside6-addons", "pyside6-essentials", "shiboken6"}
 
 
 def normalize(name):
@@ -26,6 +27,8 @@ def normalize(name):
 
 
 def relative(value):
+    if not isinstance(value, str) or not value.strip() or "\\" in value or re.match(r"^[A-Za-z]:", value):
+        raise ValueError(f"Use a relative path with forward slashes inside the project, got {value!r}.")
     path = Path(value)
     if path.is_absolute() or ".." in path.parts or any(p.startswith(".") for p in path.parts):
         raise ValueError(f"Choose a path inside the project for {value!r}.")
@@ -33,35 +36,84 @@ def relative(value):
 
 
 def project_recipes(root, settings):
+    if not isinstance(settings, dict):
+        raise TypeError("Declare each recipe in a [tool.pyside6-ios.recipes.NAME] table.")
     result = {}
     for key, item in settings.items():
         name = normalize(key)
         if name in RECIPES or name in result or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
             raise ValueError(f"Invalid or duplicate recipe name {name!r}.")
+        if not isinstance(item, dict) or not item.get("binary"):
+            raise ValueError(f"Set binary in [tool.pyside6-ios.recipes.{key}] to the extension's .so path.")
+        if not isinstance(item.get("c-sources", []), list):
+            raise TypeError(f"Set c-sources to a list of .c files for {name}.")
         script = root / relative(item["script"]) if "script" in item else None
         files = [relative(f) for f in item.get("c-sources", [])]
         if bool(script) == bool(files) or any(f.suffix != ".c" for f in files):
             raise ValueError(f"Choose either a script or a list of .c files in c-sources for {name}.")
         module = item.get("module", name.replace("-", "_"))
         binary = relative(item["binary"])
-        if not module.isidentifier() or script and (not script.is_file() or not script.resolve().is_relative_to(root)):
+        if (
+            not isinstance(module, str)
+            or not module.isidentifier()
+            or script
+            and (not script.is_file() or not script.resolve().is_relative_to(root))
+        ):
             raise ValueError(f"Check the Python module and recipe script for {name}.")
         if binary.suffix != ".so" or len(binary.parts) > 1 and binary.parts[0] != module:
             raise ValueError(f"Recipe for {name} needs a .so file at the top level or under {module}/.")
-        result[name] = dict(script=script, module=module, source=relative(item.get("source", ".")),
-                            binary=str(binary), files=files)
+        result[name] = {
+            "script": script,
+            "module": module,
+            "source": relative(item.get("source", ".")),
+            "binary": str(binary),
+            "files": files,
+        }
     return result
+
+
+def string_list(value, field):
+    if not isinstance(value, list) or any(not isinstance(v, str) or not v.strip() for v in value):
+        raise ValueError(f"{field} in pyproject.toml must be a list of non-empty strings.")
+    return value
+
+
+def selected_requirements(project, options):
+    requirements = string_list(project.get("dependencies", []), "[project] dependencies").copy()
+    groups = project.get("optional-dependencies", {})
+    if not isinstance(groups, dict):
+        raise TypeError("Use a [project.optional-dependencies] table in pyproject.toml.")
+    extras = dict.fromkeys(string_list(options.get("extras", []), "[tool.pyside6-ios] extras"))
+
+    # Older projects put the bindings in gui. Include the whole group when relying on it.
+    def has_pyside(items):
+        return any(re.match(r"^\s*pyside6(?![\w.-])", req, re.IGNORECASE) for req in items)
+
+    if not has_pyside(requirements) and has_pyside(string_list(groups.get("gui", []), "gui")):
+        extras["gui"] = None
+    for extra in extras:
+        if extra not in groups:
+            raise ValueError(
+                f"Unknown extra {extra!r}. Check [project.optional-dependencies] and "
+                "extras in [tool.pyside6-ios]."
+            )
+        requirements.extend(string_list(groups[extra], f"[project.optional-dependencies] {extra}"))
+    return [req.strip() for req in requirements]
 
 
 def project_inputs(repo):
     config = tomllib.loads((repo / "pyproject.toml").read_text())
-    project = config["project"]
     options = config.get("tool", {}).get("pyside6-ios", {})
-    requirements = list(project.get("dependencies", []))
-    for extra in options.get("extras", []):
-        requirements.extend(project["optional-dependencies"][extra])
-    exclude = {"pyside6", "shiboken6", *map(normalize, options.get("exclude", []))}
-    return [req for req in requirements if normalize(re.match(r"[\w.-]+", req)[0]) not in exclude]
+    requirements = selected_requirements(config["project"], options)
+    exclude = QT_DISTRIBUTIONS.union(map(normalize, options.get("exclude", [])))
+    result = []
+    for req in requirements:
+        match = re.match(r"[\w.-]+", req)
+        if not match or "\n" in req or "\r" in req:
+            raise ValueError("Use one package requirement per dependency in pyproject.toml.")
+        if normalize(match[0]) not in exclude:
+            result.append(req)
+    return result
 
 
 def resolve(repo, work, target=TARGET):
@@ -73,13 +125,34 @@ def resolve(repo, work, target=TARGET):
     inputs = work / "ios.in"
     requirements = project_inputs(repo)
     if not requirements:
-        (work / "pylock.ios.toml").write_text('lock-version = "1.0"\ncreated-by = "pyside6-ios"\npackages = []\n')
+        (work / "pylock.ios.toml").write_text(
+            'lock-version = "1.0"\ncreated-by = "pyside6-ios"\npackages = []\n'
+        )
         return []
     inputs.write_text("\n".join(requirements) + "\n")
     lock = work / "pylock.ios.toml"
-    subprocess.run(["uv", "pip", "compile", "--upgrade", "--python", sys.executable, "--python-platform", target,
-                    "--python-version", version, "--format", "pylock.toml", "--no-header",
-                    "--quiet", str(inputs), "-o", str(lock)], check=True)
+    subprocess.run(
+        [
+            "uv",
+            "pip",
+            "compile",
+            "--upgrade",
+            "--python",
+            sys.executable,
+            "--python-platform",
+            target,
+            "--python-version",
+            version,
+            "--format",
+            "pylock.toml",
+            "--no-header",
+            "--quiet",
+            str(inputs),
+            "-o",
+            str(lock),
+        ],
+        check=True,
+    )
     return tomllib.loads(lock.read_text()).get("packages", [])
 
 
@@ -99,9 +172,9 @@ def split(packages, *, target=TARGET, recipes=None, report=None):
         else:
             missing.append(f"{name}=={version}")
             method = "unsupported"
-        inventory.append(dict(name=name, version=version, method=method))
+        inventory.append({"name": name, "version": version, "method": method})
     if report:
-        report.write_text(json.dumps(dict(target=target, packages=inventory), indent=2) + "\n")
+        report.write_text(json.dumps({"target": target, "packages": inventory}, indent=2) + "\n")
     if missing:
         advice = ("Try the device target. Source recipes currently build for iPhones only."
                   if target == SIMULATOR else "Choose a version with an iOS wheel or add a project recipe.")
@@ -184,7 +257,7 @@ def install(work, packages, selection, *, target, recipes, smoke_code, kit, cach
     vendor = work / "vendor"
     vendor.mkdir()
     if wheels:
-        subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--python-platform", target, "--python-version", sys.version.split()[0],
+        subprocess.run(["uv", "pip", "install", "--quiet", "--python", sys.executable, "--python-platform", target, "--python-version", sys.version.split()[0],
                     "--no-deps", "--require-hashes", "--only-binary=:all:", "--link-mode", "copy",
                     "--target", str(vendor), "-r", str(requirements)], check=True)
     shutil.rmtree(vendor / "bin", ignore_errors=True)
@@ -204,7 +277,7 @@ def install(work, packages, selection, *, target, recipes, smoke_code, kit, cach
     if kit:
         framework = kit / "runtime/Python.xcframework"
         header = (framework / "ios-arm64/Python.framework/Headers/patchlevel.h").read_text()
-        version = re.search(r'^#define\s+PY_VERSION\s+"([^"]+)"', header, re.M)
+        version = re.search(r'^#define\s+PY_VERSION\s+"([^"]+)"', header, re.MULTILINE)
         if not version or version[1] != sys.version.split()[0]:
             raise ValueError("Embedded Python and staging interpreter versions differ")
         build_extensions(work, trees, vendor, host, cache, framework, recipes)

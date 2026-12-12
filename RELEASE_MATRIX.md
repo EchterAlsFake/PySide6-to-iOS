@@ -1,16 +1,18 @@
-# Full iOS 15 source-build matrix
+# Build the full set of Qt bindings for iOS 15
 
-This is the full Qt-for-Python module build, separate from the older minimal
-Quick build in `rebuild-ios-matrix.sh`. It builds a new host Qt toolchain,
-three static target Qt kits and three matching PySide6/shiboken6 wheel pairs.
-It uses Qt/PySide 6.12.0 and the official CPython 3.15.0rc2 XCFramework.
-CPython and the host Shiboken generator are pinned upstream binaries; Qt and
-the target bindings are compiled from fresh source.
+To build an app using prebuilt wheels, [start with the CLI](README.md).
+Use this guide if you need to rebuild Qt itself. The scripts build host
+tools, three static Qt kits and matching PySide6 and Shiboken wheels.
+For a smaller Qt Quick build, see the [minimal guide](SOURCE_BUILD_6.12.md).
 
-The host Qt kit is **x86_64, macOS 15+**. ARM64 simulator output is a target
-kit; it does not include native ARM64 macOS host tools. Apple Silicon hosts
-need suitable same-version host tools or a Rosetta environment; execution of
-the Intel host kit under Rosetta is not established by this build.
+The [current inputs](scripts/versions.json) specify Qt and PySide6 6.12.0
+and CPython 3.15.2. The [published release and device tests](MATRIX_RELEASE_RESULTS.md)
+used Python 3.15.0rc2. Both builds use upstream Python and host Shiboken
+generator binaries.
+
+The published host tools target Intel macOS 15 and later. The ARM64
+simulator kit contains target libraries only. Apple Silicon needs matching
+host tools. Running the Intel host tools under Rosetta remains untested.
 
 | Wheel platform | CPU | Destination | Deployment minimum |
 | --- | --- | --- | --- |
@@ -18,23 +20,20 @@ the Intel host kit under Rosetta is not established by this build.
 | `ios_arm64_simulator` | ARM64 | Apple Silicon simulator | iOS 15.0 |
 | `ios_x86_64_simulator` | x86_64 | Intel simulator | iOS 15.0 |
 
-These are experimental legacy-target builds. Qt 6.12 officially targets
-iOS 18+. Build success, binary audits, app linking and runtime testing are
-different checks; the release manifest records which were performed.
-Apple Silicon simulator binaries can be cross-compiled on Intel macOS,
-but cannot be executed there.
+The [official Qt baseline](https://doc.qt.io/qt-6/supported-platforms.html)
+is iOS 18. Support for iOS 15 is experimental. An Intel host can cross-compile
+for the Apple Silicon simulator but can't launch it.
 
 ## Build from a fresh work directory
 
-New source builds target Python 3.15.2. The reference results above are
-historical. The manual device workflow also exercises native ARM64 host
-compilation, which still needs verification on Apple Silicon.
+These steps cover the Intel build. The [device workflow](.github/workflows/device.yml)
+also has an option to rebuild Qt on Apple Silicon. A full rebuild on that
+host still needs verification.
 
-Use an Intel macOS host with full Xcode 26.3 / SDK 26.2, Python 3.13,
-CMake, Ninja, Git and curl. Release packaging also uses `zstd`; the download
-and signature examples use GitHub CLI and GPG. The recorded VM has 16 GB RAM. Keep several
-tens of GB free; the driver deletes each module's object tree after a
-successful installation to limit peak disk use.
+Use an Intel Mac with Xcode 26.3, SDK 26.2, Python 3.13, CMake, Ninja, Git
+and curl. Packaging also uses `zstd`. The download and signature examples
+use GitHub CLI and GPG. Allow several tens of GB of free space. The driver
+deletes each module's object files after installation to limit disk usage.
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -55,14 +54,13 @@ It pins both `CMAKE_OSX_SYSROOT` and `QT_APPLE_SDK` for each target. Setting
 only the former leaves Qt's combined device/simulator mode enabled and can
 make configuration tests use the device SDK when compiling for Intel.
 
-Re-run the same command to resume a failed stage within this fresh run.
-Completed stages are recorded in `matrix-state.json`; existing lab builds
-are never used as target artifacts. Use a new directory for a new release
-build. `--targets` can select fewer targets for development, and
+If a stage fails, rerun the command in the same directory. The script
+tracks completed stages in `matrix-state.json`. Start each release in a new
+directory. `--targets` can select fewer targets for development, and
 `--keep-build-trees` retains intermediates at a substantial disk cost.
 The recorded run used 12 Qt compile jobs and six binding compile jobs on
-16 logical CPUs. Lower `--jobs` on smaller hosts; binding compilation has
-a separate limit because generated wrappers can use more memory.
+16 logical CPUs. Lower `--jobs` on smaller hosts. Use `--binding-jobs` to
+limit memory use when compiling generated wrappers.
 
 ## Module scope
 
@@ -76,16 +74,15 @@ image format plugins and Core5Compat are also built for QML applications.
 The per-target module inventories are the authoritative list of artifacts.
 The wheels also include PySide's `QtQmlFeatures` native helper and `QtAsyncio`.
 
-Platform exclusions are explicit:
+The following modules have platform restrictions.
 
 - Qt SerialPort and SerialBus return early for `UIKIT` in upstream CMake.
 - Qt WebEngine's browser modules do not support iOS. Native Qt WebView is
-  included; Qt PDF is built independently with the browser disabled.
-- D-Bus is disabled in this Apple-native kit; ActiveX is Windows-only.
-- Qt Designer requires process support, which upstream disables on iOS;
-  Qt UiTools is included for loading `.ui` files.
-- Bindingless products such as Qt MQTT, CoAP, OPC UA and gRPC are outside
-  this Qt-for-Python matrix.
+  included. Qt PDF builds separately with the browser disabled.
+- This kit disables D-Bus. ActiveX requires Windows.
+- Qt Designer requires process support, which upstream disables on iOS.
+  Use Qt UiTools to load `.ui` files.
+- The build skips Qt MQTT, CoAP, OPC UA and gRPC because they lack Python bindings.
 
 Qt 6.12 no longer includes Qt PDF in the main source archive. This build
 uses the Qt WebEngine/PDF **6.140.0** source package provided for Qt 6.12,
@@ -96,8 +93,7 @@ The driver builds a matching native GN tool before cross-compiling PDF,
 disables bitcode and optional IDE source indexing, and applies a small CMake
 fix so disabling documentation does not reference a nonexistent docs target.
 The PDF source patch also makes availability warnings errors in GN's Apple
-target compiler configuration; that toolchain does not inherit Qt's CMake
-warning flags. This covers the bundled PDFium and ICU code as well as Qt's
+target compiler configuration. GN doesn't inherit Qt's CMake warning flags. This covers the bundled PDFium and ICU code as well as Qt's
 PDF wrappers.
 
 Multimedia uses Apple's AVFoundation/CoreAudio backend. It does not link a
@@ -108,7 +104,7 @@ is a separate native dependency.
 The Multimedia compatibility patch retains the built-in microphone type on
 iOS 15–16 and uses the newer microphone, external-camera and Continuity-camera
 types only from iOS 17. Patch hashes and the exact source revision are pinned
-in the manifest; a patch conflict stops the build.
+in the manifest. A patch conflict stops the build.
 
 ## Audit and use the output
 
@@ -127,22 +123,23 @@ python3.13 scripts/check-ios-wheels.py "$MATRIX_ROOT/wheels/ios_arm64" \
     --target ios_arm64 --max-ios 15.0
 ```
 
-Feed a matching wheel pair to `pyside6-ios-deploy` as described in
-[the deployment guide](DEPLOYMENT.md#build-the-app--ipa). Target wheels are static deployment
-inputs, not host `pip install` packages. Regenerate the project's extracted
+Pass the matching wheel pair to `pyside6-ios-deploy` as described in
+[the deployment guide](DEPLOYMENT.md#build-the-app--ipa). Keep iOS wheels
+out of the host Python environment. Regenerate the project's extracted
 wheel cache after replacing wheels. Select required modules and QML plugins
 in the generated static registration list.
 
-Before generating projects that use UiTools or Remote Objects, apply the
-matching host deployment-tool fix:
+If your app uses UiTools or Remote Objects, first [prepare the host deployment tools](DEPLOYMENT.md#prepare-python-and-the-deployment-tools).
+In the same terminal, run this patch from the repository root before
+generating the Xcode project.
 
 ```bash
 python3.13 scripts/patch-ios-deploy.py --python "$WORK_ROOT/venvs/deploy/bin/python"
 ```
 
-The source-build patch installs and packages `libuiplugin.a`; the deployment
-patch links it for UiTools and links `libpyside6remoteobjects.a` for Remote
-Objects. Static support archives do not get merged into the binding archives
+The source patch installs and packages `libuiplugin.a`. The deployment
+patch links that library for UiTools and `libpyside6remoteobjects.a` for
+Remote Objects. Static support archives do not get merged into the binding archives
 automatically. Regenerate existing Xcode projects after applying the patch.
 
 [`scripts/examples/matrix-smoke`](scripts/examples/matrix-smoke) imports the
@@ -151,7 +148,7 @@ declares the Quick, Controls and Graphs imports required by mixed Quick/Widgets
 and GraphsWidgets dependencies, so the deployment tool collects their static
 QML plugin paths even though the test interface itself uses Widgets.
 
-For a device app built from that example, create a re-signable test IPA with:
+After building the example for a device, package the test IPA for re-signing.
 
 ```bash
 python3.13 scripts/package-ipa.py \
@@ -166,7 +163,7 @@ build-only archives and applies empty-entitlement ad-hoc signatures. iLoader
 or SideStore must re-sign/provision it before installation. The test should
 show “52 binding modules imported” and a working tap counter. With document
 sharing enabled, `matrix-smoke.json` and `matrix-smoke.log` are accessible in
-Files under the app's folder; the report distinguishes imports from feature tests.
+Files under the app's folder. The report lists which modules imported.
 
 For the Widgets test on a VM without Metal, select OpenGL at simulator launch
 with `SIMCTL_CHILD_QT_WIDGETS_RHI=1` and
@@ -176,8 +173,8 @@ Keep the physical device on its normal Metal path.
 
 ## Assemble release assets
 
-After all three targets pass, commit the scripts and final validation notes so
-the corresponding-source snapshot identifies a clean Git commit. Then run:
+After all three targets pass, commit the scripts and final validation data.
+The assembler archives the source from that Git commit.
 
 ```bash
 python3.13 scripts/assemble-matrix-release.py \
@@ -193,7 +190,7 @@ three static Qt SDKs, the Intel host kit, the pinned Python runtime, Qt/PDF and
 PySide source archives, this guide's scripts/patches, and compressed build
 evidence. A packaged matrix-test IPA is included when present. Each GitHub
 asset must be below 2 GiB. `release-manifest.json` records build inventories,
-available application checks and source hashes; `SHA256SUMS` covers the assets.
+application checks and source hashes. `SHA256SUMS` covers the assets.
 The PySide source archive is the pinned upstream tree, with changes supplied
 as patches in the guide source archive and applied by the build driver.
 

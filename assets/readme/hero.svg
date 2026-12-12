@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1200" height="384" viewBox="0 0 1200 384" role="img" aria-labelledby="title desc">
+  <title id="title">PySide6 on iOS</title>
+  <desc id="desc">The simulator command leads to the first screen of the Qt Quick counter built on GitHub Actions.</desc>
+  <!-- From this directory: rsvg-convert -w 2400 hero.svg -o hero.png -->
+  <defs>
+    <clipPath id="canvas"><rect width="1200" height="384" rx="26"/></clipPath>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.5" fill="#46617e"/>
+    </pattern>
+  </defs>
+
+  <g clip-path="url(#canvas)">
+    <rect width="1200" height="384" fill="#0b1930"/>
+    <path d="M732 0H1200V384H660Z" fill="url(#dots)" opacity=".7"/>
+
+    <g id="title-block" font-family="Arial, Helvetica, sans-serif">
+      <text x="58" y="146" font-size="96" font-weight="700" letter-spacing="-4" fill="#f3f8ff">PySide6 on <tspan fill="#7af3b0">iOS</tspan></text>
+      <text x="63" y="208" font-size="36" fill="#c7d7ee">Build an iPhone app without a Mac.</text>
+    </g>
+
+    <g id="workflow">
+      <path d="M578 292H655Q678 292 696 268L738 211Q752 192 778 192H865"
+            stroke="#7af3b0" stroke-width="4" fill="none"/>
+      <circle cx="727" cy="226" r="23" stroke="#0b1930" stroke-width="8" fill="#7af3b0"/>
+      <path d="m717 226 7 7 13-15" fill="none" stroke="#0b1930" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="60" y="256" width="560" height="72" rx="13" fill="#182e49"/>
+      <text x="82" y="301" font-size="27" font-family="Menlo, Consolas, monospace" fill="#f3f8ff"><tspan fill="#7af3b0">$</tspan><tspan x="116">pyside6-ios github</tspan> <tspan fill="#a3d4ff">--simulator</tspan></text>
+    </g>
+
+    <!-- A close-up of the unmodified simulator screenshot. -->
+    <g id="counter" transform="translate(964 192) rotate(6)">
+      <g fill="#89a2b9">
+        <rect x="-198" y="-183" width="9" height="44" rx="4"/>
+        <rect x="-198" y="-115" width="9" height="66" rx="4"/>
+        <rect x="-198" y="-33" width="9" height="66" rx="4"/>
+        <rect x="189" y="-78" width="9" height="103" rx="4"/>
+      </g>
+      <rect x="-192" y="-405" width="384" height="810" rx="66" fill="#05090e" stroke="#bacad9" stroke-width="5"/>
+      <image x="-179" y="-389" width="358" height="778" xlink:href="counter.png"/>
+    </g>
+  </g>
+</svg>

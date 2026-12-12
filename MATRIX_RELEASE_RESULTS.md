@@ -1,37 +1,63 @@
-# iOS 15 full-matrix release results
+# What has been tested
 
-Qt/PySide 6.12.0, Qt PDF source 6.140.0 and official CPython 3.15.0rc2.
-All three Qt kits and target binding pairs were built from fresh source for
-minimum iOS 15.0. The Python XCFramework and host Shiboken generator are
-pinned upstream binaries. The host Qt kit is Intel x86_64 / macOS 15+.
+## Current CLI with Python 3.15.2 and PySide6 6.12.0
 
-| Target | Qt bindings | QML modules | Translation catalogs | Application validation |
-| --- | --- | --- | --- | --- |
-| `ios_arm64` | 52 | 105 | 314 | Stock iPhone 7 / iOS 15.8.8, imports + touch (user confirmed) |
-| `ios_arm64_simulator` | 52 | 105 | 314 | Cross-linked; execution not tested on this Intel host |
-| `ios_x86_64_simulator` | 52 | 105 | 314 | Intel simulator / iOS 26.3.1, imports + Qt-reported window visibility; rendering unverified |
+The [GitHub workflow](.github/workflows/ios.yml) ran on Apple Silicon
+macOS runners. The CLI used the Qt wheels from the release below with
+a newer Python runtime.
 
-Every target passed wheel CRC, architecture, Mach-O platform and native
-deployment-minimum audits and a full-module application link. QtQmlFeatures
-and QtAsyncio are supplied in addition to the 52 bindings. Required UiTools
-and Remote Objects support archives are included; apply the host deployment
-patch before generating applications that use them.
+| Build | Result |
+| --- | --- |
+| Qt Quick counter | The iPhone 16 Pro Max simulator showed the [counter's first screen](assets/readme/counter.png). The startup test also imported Pillow and humanize. |
+| App with dependencies | An iPhone 16 Pro simulator launched the app with requests, Pillow and humanize. |
+| iPhone 7 with iOS 15.8.8 | After signing and installation with iLoader, NativeCheck passed its offline checks. The Qt Quick counter responded to taps. |
 
-The Intel simulator imports all modules and Qt reports a visible window, but
-its captured screen is black in this GPU-less VM. Actual simulator rendering
-is not established by that programmatic visibility flag.
+### Physical iPhone test on 12 December 2026
 
-The stock-device result applies to the generic matrix test app, not the
-separate PornFetch IPA. Imports and a working UI do not exercise every module
-feature. ARM64 simulator execution and Rosetta use of the Intel host kit were
-not tested. This is an experimental backport below Qt's official iOS baseline.
+The test used the [native dependency example](examples/dependencies/) with
+two extra packages, requests and humanize, and logging for button taps.
+The IPA contained 15 packages including their dependencies. Its checksum,
+ZIP contents and bundled packages passed verification. All 85 native
+binaries targeted ARM64 devices and required iOS 15.0 or earlier.
 
-The earlier investigation diary includes progress reports from before the
-matrix completed. These final results supersede those progress statuses.
+On the phone, Python reported version 3.15.2. The app displayed **All native
+checks passed** and the counter reached **Tapped 2 times**. The device log
+confirmed both the result and the tap events.
 
-See [machine-readable validation](scripts/matrix-validation.json),
-[sources/build/patch instructions](RELEASE_MATRIX.md) and the
-[release assets](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315).
-The release includes signed checksums, source archives, build evidence and
-the re-signable device test IPA. Its packaging report records the pre-test
-state; later application checks record the successful stock-device test.
+The [offline checks](examples/dependencies/smoke.py) exercised image handling,
+parsing, hashing, MessagePack and curl initialization. The additional checks
+loaded requests and called `humanize.intcomma`. This run made no network
+requests. OpenSSL reported that its legacy provider was unavailable.
+SHA-256 passed, but apps that need legacy algorithms should test them separately.
+
+[Try the example on your phone](TOOLCHAIN.md#test-the-example-on-an-iphone)
+or [preview the counter on GitHub](README.md#get-started).
+
+## iOS 15 release with Python 3.15.0rc2
+
+The [6.12.0-ios15-cp315 release](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315)
+used Qt and PySide6 6.12.0, Qt PDF source 6.140.0 and CPython 3.15.0rc2.
+All three targets built from source with a minimum deployment target of
+iOS 15.0. The Python XCFramework and host Shiboken generator came from
+upstream binaries. The host Qt tools run on Intel macOS 15 or later.
+
+Each target includes 52 Qt bindings, QtQmlFeatures, QtAsyncio, 105 QML
+modules and 314 translation catalogs. All three passed the wheel integrity,
+CPU, platform and minimum OS checks. The [test app](scripts/examples/matrix-smoke/)
+linked for all three.
+
+| Target | Runtime result |
+| --- | --- |
+| `ios_arm64` | On a stock iPhone 7 with iOS 15.8.8, the app imported all 52 bindings and the counter responded to taps. |
+| `ios_arm64_simulator` | The Intel host could build the app but couldn't run this simulator. |
+| `ios_x86_64_simulator` | On iOS 26.3.1 the imports passed and Qt reported a visible window. The screenshot was black in the VM without a GPU. |
+
+The phone test covered imports, window creation and touch. Individual module
+features and Rosetta support for the Intel host tools remain untested.
+Support for iOS 15 is experimental.
+
+The release includes signed checksums, source archives, build reports and
+the device test IPA. The packaging report predates the successful phone test.
+See the [validation data](scripts/matrix-validation.json), the
+[original phone tests](CURRENT_BUILD_NOTES.md) and the
+[build and deployment patches](RELEASE_MATRIX.md) for UiTools and Remote Objects.
