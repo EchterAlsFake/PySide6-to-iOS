@@ -1,7 +1,7 @@
 # iOS Python runtime and native dependencies
 
 This mirrors the Android guide's runtime chapter, but does not pretend that
-an NDK recipe works on iOS. The reference embedded the official CPython
+an NDK recipe works on iOS. The reference embedded the original CPython
 3.15.0rc2 XCFramework and built third-party native modules for the selected
 Apple target. No Python executable or `pip` is installed system-wide on a stock phone.
 
@@ -9,12 +9,12 @@ Apple target. No Python executable or `pip` is installed system-wide on a stock 
 
 ```bash
 bash scripts/build-ios-runtime.sh
-bash scripts/check-ios-runtime.sh "$PWD/work/python/3.15.0rc2/Python.xcframework" ios_arm64
+bash scripts/check-ios-runtime.sh "$PWD/work/python/3.15.2/Python.xcframework" ios_arm64
 ```
 
 Despite the mirrored helper name, the first command **downloads and prepares**
 the official runtime; it does not recompile CPython. It verifies SHA-256
-`2496d92689da625cd349e856e17b3d540787f8d17806e21536e8d394d940adc0`.
+`0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62`.
 Override `PYTHON_XCFRAMEWORK` to reuse an existing extraction. For a different
 embedded Python release, update the pins, rebuild matching bindings/extensions
 and follow CPython's `Platforms/Apple` instructions rather than renaming wheel tags.

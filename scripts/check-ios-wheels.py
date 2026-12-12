@@ -15,6 +15,7 @@ spec.loader.exec_module(audit)
 
 
 def check(directory, target, maximum):
+    qt = json.loads(Path(__file__).with_name("versions.json").read_text())["qt"]
     output = []
     for package in ["pyside6", "shiboken6"]:
         matches = [p for p in directory.glob("*.whl") if p.name.lower().startswith(package + "-")
@@ -22,8 +23,8 @@ def check(directory, target, maximum):
         if len(matches) != 1:
             raise ValueError(f"Expected one {package} wheel for {target}, found {matches}")
         path = matches[0]
-        if not re.search(r"-6\.12\.0-.*-cp315-cp315-", path.name, re.I):
-            raise ValueError(f"Expected Qt/PySide 6.12.0 / CPython 3.15: {path.name}")
+        if not re.search(rf"-{re.escape(qt)}-.*-cp315-cp315-", path.name, re.I):
+            raise ValueError(f"Expected Qt/PySide {qt} / CPython 3.15: {path.name}")
         count = 0
         minimums = Counter()
         with zipfile.ZipFile(path) as archive:

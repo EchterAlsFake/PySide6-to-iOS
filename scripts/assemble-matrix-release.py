@@ -35,6 +35,10 @@ def main():
         if state["stages"][target + "-bindings"]["status"] != "passed":
             raise SystemExit(f"Incomplete binding build: {target}")
     versions = json.loads(Path(__file__).with_name("versions.json").read_text())
+    if state["python"] != versions["python_release"] or state["qt"] != versions["qt"]:
+        raise SystemExit("Build state does not match the requested release")
+    arch = state.get("host_architecture", "x86_64")
+    qt = versions["qt"]
     guide = Path(__file__).resolve().parent.parent
     if subprocess.check_output(["git", "-C", str(guide), "status", "--porcelain"], text=True).strip():
         raise SystemExit("Commit the release scripts/docs first; the source snapshot must match a clean commit.")
@@ -86,9 +90,9 @@ def main():
             if len(wheels) != 1:
                 raise SystemExit(f"Expected one {package} wheel for {target}")
             copy(wheels[0], "target-wheel", target=target)
-        record(compress(f"qt-sdk-6.12.0-ios15-{target}.tar.zst", [f"qt/6.12.0/{name}"]),
+        record(compress(f"qt-sdk-{qt}-ios15-{target}.tar.zst", [f"qt/{qt}/{name}"]),
                "static-qt-sdk", target=target)
-    record(compress("qt-host-6.12.0-macos-x86_64.tar.zst", ["qt/6.12.0/macos"]), "host-qt-kit")
+    record(compress(f"qt-host-{qt}-macos-{arch}.tar.zst", [f"qt/{qt}/macos"]), "host-qt-kit")
     copy(args.python_archive, "upstream-python-runtime")
     test_ipa = root / "ipas" / "PySideMatrixSmoke-ios15.ipa"
     if test_ipa.exists():
@@ -103,9 +107,9 @@ def main():
         if sha256(path) != info["sha256"]:
             raise SystemExit(f"Unexpected source checksum: {path}")
         copy(path, "corresponding-source")
-    pyside_source = output / "pyside-setup-v6.12.0.tar.gz"
+    pyside_source = output / f"pyside-setup-v{qt}.tar.gz"
     subprocess.run(["git", "-C", str(root / "pyside-setup"), "archive", "--format=tar.gz",
-                    "--prefix=pyside-setup-v6.12.0/", f"--output={pyside_source}", "HEAD"], check=True)
+                    f"--prefix=pyside-setup-v{qt}/", f"--output={pyside_source}", "HEAD"], check=True)
     record(pyside_source, "corresponding-source")
     guide_source = output / "PySide6-to-iOS-build-scripts.tar.gz"
     subprocess.run(["git", "-C", str(guide), "archive", "--format=tar.gz",
@@ -116,10 +120,10 @@ def main():
     inventories = {target: json.loads((root / "reports" / f"{target}-modules.json").read_text())
                    for target in TARGET_NAMES}
     manifest = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "qt": "6.12.0", "pyside": "6.12.0", "qt_pdf_source": "6.140.0",
-                "python": "3.15.0rc2", "minimum_ios": "15.0", "experimental": True,
-                "host_kit": {"architecture": "x86_64", "minimum_macos": "15.0",
-                             "native_apple_silicon_host_tools": False},
+                "qt": qt, "pyside": qt, "qt_pdf_source": "6.140.0",
+                "python": versions["python_release"], "minimum_ios": "15.0", "experimental": True,
+                "host_kit": {"architecture": arch, "minimum_macos": "15.0",
+                             "native_apple_silicon_host_tools": arch == "arm64"},
                 "guide_source_commit": guide_revision,
                 "build_state": state, "inventories": inventories,
                 "application_checks": application_checks, "assets": records,

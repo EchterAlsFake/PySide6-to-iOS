@@ -1,0 +1,78 @@
+name: iOS dependency toolchain
+on:
+  pull_request:
+  push:
+    branches: [ios-device-test-20261212-01]
+  schedule:
+    - cron: '33 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      rebuild_qt:
+        description: Rebuild device Qt and PySide from reviewed sources
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: examples/dependencies/.python-version
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - run: python -m unittest discover -s tests
+      - run: python toolchain/stage.py --check --project examples/dependencies --smoke examples/dependencies/smoke.py
+      - run: python scripts/check-toolchain-updates.py
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+
+  device:
+    needs: portable
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version-file: examples/dependencies/.python-version
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - run: python toolchain/kit.py "$RUNNER_TEMP/kit" --project examples/dependencies
+      - run: python toolchain/stage.py --kit "$RUNNER_TEMP/kit" --project examples/dependencies --smoke examples/dependencies/smoke.py --output "$RUNNER_TEMP/example"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dependency-inventory
+          path: |
+            ${{ runner.temp }}/example/dependencies.json
+            ${{ runner.temp }}/example/pylock.ios.toml
+          if-no-files-found: error
+
+  build-bindings:
+    if: github.event_name == 'workflow_dispatch' && inputs.rebuild_qt
+    runs-on: macos-15
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Prepare sources and build iOS 15 ARM64 wheels
+        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          root="$RUNNER_TEMP/matrix"
+          python scripts/prepare-release-matrix.py --work-root "$root"
+          version=$(python -c 'import json; print(json.load(open("scripts/versions.json"))["python_release"])')
+          python scripts/build-release-matrix.py --work-root "$root" --targets ios_arm64 \
+            --python-xcframework "$root/python/$version/Python.xcframework" --jobs 4 --binding-jobs 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: experimental-device-build
+          path: |
+            ${{ runner.temp }}/matrix/wheels/ios_arm64/*.whl
+            ${{ runner.temp }}/matrix/reports
+            ${{ runner.temp }}/matrix/matrix-state.json
+            ${{ runner.temp }}/matrix/run-provenance.json
+            ${{ runner.temp }}/matrix/logs

@@ -1,9 +1,9 @@
 {
   "qt": "6.12.0",
-  "python_release": "3.15.0rc2",
+  "python_release": "3.15.2",
   "python_abi": "3.15",
-  "python_xcframework_url": "https://www.python.org/ftp/python/3.15.0/python-3.15.0rc2-iOS-XCframework.tar.gz",
-  "python_xcframework_sha256": "2496d92689da625cd349e856e17b3d540787f8d17806e21536e8d394d940adc0",
+  "python_xcframework_url": "https://www.python.org/ftp/python/3.15.2/python-3.15.2-iOS-XCframework.tar.gz",
+  "python_xcframework_sha256": "0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62",
   "source_revisions": {
     "pyside-setup": "f50facb83fc3dc5f3240c854668c7a6dd93871b2",
     "qtdeclarative": "4332fbbb4c340463dc8cee36dda0c85d932122d8",

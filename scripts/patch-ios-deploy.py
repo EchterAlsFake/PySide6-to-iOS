@@ -16,15 +16,16 @@ def main():
     parser.add_argument("--python", default=sys.executable, help="Python in the deployment virtualenv")
     args = parser.parse_args()
     here = Path(__file__).resolve().parent
-    info = json.loads((here / "versions.json").read_text())["ios_deploy_patch"]
+    versions = json.loads((here / "versions.json").read_text())
+    info = versions["ios_deploy_patch"]
     patch = here / "patches" / info["file"]
     if hashlib.sha256(patch.read_bytes()).hexdigest() != info["sha256"]:
         raise SystemExit("Deployment patch checksum mismatch")
     output = subprocess.check_output([args.python, "-c",
         "import json,pathlib,PySide6; print(json.dumps([PySide6.__version__,str(pathlib.Path(PySide6.__file__).parent/'scripts')]))"], text=True)
     version, directory = json.loads(output)
-    if version != "6.12.0":
-        raise SystemExit(f"This patch requires PySide6 6.12.0; found {version}")
+    if version != versions["qt"]:
+        raise SystemExit(f"This patch requires PySide6 {versions['qt']}; found {version}")
     base = ["patch", "-p1", "--force", "--silent", "-i", str(patch)]
     reverse = subprocess.run([*base, "--dry-run", "--reverse"], cwd=directory,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)

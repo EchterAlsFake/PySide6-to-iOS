@@ -26,6 +26,10 @@ but cannot be executed there.
 
 ## Build from a fresh work directory
 
+New source builds target Python 3.15.2. The reference results above are
+historical. The manual device workflow also exercises native ARM64 host
+compilation, which still needs verification on Apple Silicon.
+
 Use an Intel macOS host with full Xcode 26.3 / SDK 26.2, Python 3.13,
 CMake, Ninja, Git and curl. Release packaging also uses `zstd`; the download
 and signature examples use GitHub CLI and GPG. The recorded VM has 16 GB RAM. Keep several
@@ -38,7 +42,7 @@ export MATRIX_ROOT="$PWD/work-ios15-full"
 python3.13 scripts/prepare-release-matrix.py --work-root "$MATRIX_ROOT"
 python3.13 scripts/build-release-matrix.py \
     --work-root "$MATRIX_ROOT" \
-    --python-xcframework "$MATRIX_ROOT/python/3.15.0rc2/Python.xcframework" \
+    --python-xcframework "$MATRIX_ROOT/python/3.15.2/Python.xcframework" \
     --jobs 12 --binding-jobs 6
 ```
 
@@ -178,7 +182,7 @@ the corresponding-source snapshot identifies a clean Git commit. Then run:
 ```bash
 python3.13 scripts/assemble-matrix-release.py \
     --work-root "$MATRIX_ROOT" \
-    --python-archive "$MATRIX_ROOT/downloads/python-3.15.0rc2-iOS-XCframework.tar.gz" \
+    --python-archive "$MATRIX_ROOT/downloads/python-3.15.2-iOS-XCframework.tar.gz" \
     --output "$MATRIX_ROOT/release"
 python3.13 scripts/verify-release-assets.py "$MATRIX_ROOT/release" --all
 gpg --armor --detach-sign "$MATRIX_ROOT/release/SHA256SUMS"

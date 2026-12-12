@@ -124,26 +124,32 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         raise SystemExit("Another matrix driver is already using this work root.")
-    qt = root / "qt-everywhere-src-6.12.0"
-    pdf = root / "qtwebengine-everywhere-src-6.140.0"
+    versions = json.loads((HERE / "versions.json").read_text())
+    qt = root / versions["full_matrix_sources"]["qt"]["directory"]
+    pdf = root / versions["full_matrix_sources"]["qt_pdf"]["directory"]
     pyside = root / "pyside-setup"
-    host = root / "qt/6.12.0/macos"
+    host = root / "qt" / versions["qt"] / "macos"
     python = root / "venvs/build/bin/python"
     framework = args.python_xcframework.resolve()
-    assert (qt / "qtbase/.tag").read_text().strip() == "025bdad181de241e81bf853c8a2d7bf3d19261a9"
-    assert subprocess.check_output(["git", "-C", str(pyside), "rev-parse", "HEAD"], text=True).strip() == "f50facb83fc3dc5f3240c854668c7a6dd93871b2"
+    revisions = versions["source_revisions"]
+    if (qt / "qtbase/.tag").read_text().strip() != revisions["qtbase"]:
+        raise ValueError("Unexpected qtbase source revision")
+    if subprocess.check_output(["git", "-C", str(pyside), "rev-parse", "HEAD"], text=True).strip() != revisions["pyside-setup"]:
+        raise ValueError("Unexpected PySide source revision")
+    header = (framework / "ios-arm64/Python.framework/Headers/patchlevel.h").read_text()
+    if f'"{versions["python_release"]}"' not in header:
+        raise ValueError("Python runtime does not match versions.json")
     assert python.is_file() and (pdf / "CMakeLists.txt").is_file()
     logdir = root / "logs"
     logdir.mkdir(exist_ok=True)
     reports = root / "reports"
     reports.mkdir(exist_ok=True)
-    versions = json.loads((HERE / "versions.json").read_text())
     components = {p.parent.name: p.read_text().strip() for p in sorted(qt.glob("qt*/.tag"))}
     (reports / "source-components.json").write_text(json.dumps({
         "qt_6_12_source_components": components,
         "pyside_commit": versions["source_revisions"]["pyside-setup"],
         "qt_pdf_source_revision": (pdf / ".tag").read_text().strip()}, indent=2) + "\n")
-    provenance = {"qt_version": "6.12.0", "python_release": "3.15.0rc2", "minimum_ios": "15.0",
+    provenance = {"qt_version": versions["qt"], "python_release": versions["python_release"], "minimum_ios": "15.0",
                   "fresh_work_root": str(root), "prior_lab_target_outputs_reused": False,
                   "sources": versions["full_matrix_sources"],
                   "host_generator": {"url": versions["host_generator_url"], "sha256": versions["host_generator_sha256"]},
@@ -156,12 +162,17 @@ def main():
     (root / "run-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     state_path = root / "matrix-state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {
-        "started": now(), "qt": "6.12.0", "qt_pdf_source": "6.140.0", "python": "3.15.0rc2",
+        "started": now(), "qt": versions["qt"], "qt_pdf_source": "6.140.0", "python": versions["python_release"],
         "minimum_ios": "15.0", "targets": args.targets, "stages": {}, "runtime_tested": False,
         "scope": "all available iOS Qt-for-Python modules and their QML dependencies"}
+    if state["qt"] != versions["qt"] or state["python"] != versions["python_release"] or state["targets"] != args.targets:
+        raise ValueError("Matrix inputs changed. Start with a new work root.")
+    if state.get("host_architecture", os.uname().machine) != os.uname().machine:
+        raise ValueError("Host architecture changed. Start with a new work root.")
+    state["host_architecture"] = os.uname().machine
     state["platform_exclusions"] = EXCLUSIONS
     env = os.environ.copy()
-    env["PATH"] = str(python.parent) + ":/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    env["PATH"] = str(python.parent) + os.pathsep + os.environ["PATH"]
     env["PYTHON3_PATH"] = str(python.parent.parent)
     env["NINJAFLAGS"] = f"-j{args.jobs}"
     env["QTWEBENGINE_GN_THREADS"] = str(args.jobs)
@@ -207,7 +218,7 @@ def main():
         command = ["cmake", "-S", source, "-B", build, "-G", "Ninja", *base_options,
                    f"-DCMAKE_INSTALL_PREFIX={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}"]
         if target is None:
-            command += ["-DCMAKE_OSX_ARCHITECTURES=x86_64", "-DCMAKE_OSX_SYSROOT=macosx",
+            command += [f"-DCMAKE_OSX_ARCHITECTURES={os.uname().machine}", "-DCMAKE_OSX_SYSROOT=macosx",
                         "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"]
             # Precompile the host Base headers; later module builds limit disk use by omitting PCH.
             if host_base:
@@ -347,7 +358,7 @@ def main():
         arch, sdk, name, python_slice = TARGETS[target]
         stage(target + "-python-runtime", lambda target=target: run(target + "-python-runtime",
               [python, HERE / "inspect-ios.py", "runtime", framework, "--target", target, "--max-ios", "15.0"]))
-        prefix = root / "qt/6.12.0" / name
+        prefix = root / "qt" / versions["qt"] / name
         stage(target + "-qtbase", lambda: qt_module("qtbase", prefix, root / "build" / (target + "-qtbase"), target))
         for module in TARGET_MODULES:
             stage(target + "-" + module, lambda module=module: qt_module(module, prefix, root / "build" / (target + "-" + module), target))

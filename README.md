@@ -1,4 +1,17 @@
-# PySide6 on iOS 
+# PySide6 on iOS
+
+## Building an app with Python dependencies
+
+Start with the [device dependency toolchain](TOOLCHAIN.md). It resolves an
+application's `pyproject.toml` for ARM64 iOS, verifies wheels, builds supported
+native extensions, and checks the resulting app or IPA. The
+[example](examples/dependencies/) exercises HTTPS libraries, HTML parsing and
+cryptography without downloading application data. Porn Fetch is the first
+downstream integration. Other projects can run the tools independently.
+
+The current candidate uses Python 3.15.2 and Qt 6.12.0. The historical device
+results below refer to the original 3.15.0rc2 runtime. They do not establish
+device compatibility for a newly built kit.
 
 # Disclaimer
 This guide exists, because I wanted to port my Porn Fetch app to iOS. I have no idea about Apple's eccosystem and I do not own a real mac, nor a modern iPhone. I can not assist you if anything breaks. This guide is intended to help you, not to replace Qt's own guidance! 

@@ -58,7 +58,7 @@ def main():
             marker.write_text(info["sha256"] + "\n")
     pyside = root / "pyside-setup"
     if not pyside.exists():
-        run("git", "clone", "--depth", "1", "--branch", "v6.12.0",
+        run("git", "clone", "--depth", "1", "--branch", "v" + manifest["qt"],
             "https://github.com/pyside/pyside-setup.git", pyside)
     revision = subprocess.check_output(["git", "-C", str(pyside), "rev-parse", "HEAD"], text=True).strip()
     if revision != manifest["source_revisions"]["pyside-setup"]:

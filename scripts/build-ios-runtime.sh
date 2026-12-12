@@ -3,7 +3,7 @@
 set -euo pipefail
 if [ "${1:-}" = --help ]; then
     echo 'Usage: bash scripts/build-ios-runtime.sh [--help]'
-    echo 'Prepares pinned CPython 3.15.0rc2. Overrides: PYTHON_XCFRAMEWORK, WORK_ROOT, PYTHON_HOST_BIN.'
+    echo 'Prepares the CPython release in versions.json. Overrides: PYTHON_XCFRAMEWORK, WORK_ROOT, PYTHON_HOST_BIN.'
     exit 0
 fi
 source "$(dirname -- "$0")/common.sh"
@@ -12,10 +12,10 @@ if [ ! -d "$PYTHON_XCFRAMEWORK" ]; then
     mkdir -p "$WORK_ROOT/downloads" "$(dirname -- "$PYTHON_XCFRAMEWORK")"
     archive="$WORK_ROOT/downloads/python-$PYTHON_RELEASE-iOS-XCframework.tar.gz"
     if [ ! -f "$archive" ]; then
-        curl -fL --retry 3 "https://www.python.org/ftp/python/3.15.0/python-$PYTHON_RELEASE-iOS-XCframework.tar.gz" -o "$archive.part"
+        curl -fL --retry 3 "$(version_field python_xcframework_url)" -o "$archive.part"
         mv "$archive.part" "$archive"
     fi
-    echo "2496d92689da625cd349e856e17b3d540787f8d17806e21536e8d394d940adc0  $archive" | shasum -a 256 -c -
+    echo "$(version_field python_xcframework_sha256)  $archive" | shasum -a 256 -c -
     "$PYTHON_HOST_BIN" - "$archive" "$(dirname -- "$PYTHON_XCFRAMEWORK")" <<'PY'
 import sys,tarfile
 with tarfile.open(sys.argv[1]) as archive:

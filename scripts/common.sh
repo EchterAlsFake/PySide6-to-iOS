@@ -3,10 +3,13 @@
 set -euo pipefail
 GUIDE_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 WORK_ROOT=${WORK_ROOT:-"$GUIDE_ROOT/work"}
-QT_VERSION=6.12.0
-PYTHON_RELEASE=3.15.0rc2
-PYTHON_ABI=3.15
 PYTHON_HOST_BIN=${PYTHON_HOST_BIN:-python3.13}
+version_field() {
+    "$PYTHON_HOST_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$GUIDE_ROOT/scripts/versions.json" "$1"
+}
+QT_VERSION=$(version_field qt)
+PYTHON_RELEASE=$(version_field python_release)
+PYTHON_ABI=$(version_field python_abi)
 JOBS=${JOBS:-4}
 QT_HOST_PREFIX=${QT_HOST_PREFIX:-"$WORK_ROOT/qt/$QT_VERSION/macos"}
 QT_SOURCE_ROOT=${QT_SOURCE_ROOT:-"$WORK_ROOT/sources"}
@@ -45,7 +48,7 @@ ensure_source() {
     expected=$("$PYTHON_HOST_BIN" -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_revisions"][sys.argv[2]])' "$GUIDE_ROOT/scripts/versions.json" "$module")
     if [ ! -d "$QT_SOURCE_ROOT/$module" ]; then
         mkdir -p "$QT_SOURCE_ROOT"
-        git clone --depth 1 --branch v6.12.0 "$url" "$QT_SOURCE_ROOT/$module"
+        git clone --depth 1 --branch "v$QT_VERSION" "$url" "$QT_SOURCE_ROOT/$module"
     fi
     current=$(git -C "$QT_SOURCE_ROOT/$module" rev-parse HEAD)
     [ "$current" = "$expected" ] || die "$module is at $current, expected $expected. Use a separate work root; existing sources were not reset."
