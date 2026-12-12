@@ -163,12 +163,8 @@ def execute(args):
         if args.command == "package":
             print("Re-sign the IPA with your sideloader before installing it on an iPhone.")
         if args.command == "run":
-            container = apple.run_simulator(result, app.bundle, args.device, output / "screen.png")
-            if args.expect_file:
-                marker = container / "Documents" / stage.relative(args.expect_file)
-                if not marker.is_file():
-                    raise ValueError(f"The app did not create Documents/{args.expect_file}.")
-                print(f"Simulator test passed. Found Documents/{args.expect_file}.")
+            marker = stage.relative(args.expect_file) if args.expect_file else None
+            apple.run_simulator(result, app.bundle, args.device, output / "screen.png", marker)
 
 
 def main():

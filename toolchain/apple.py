@@ -186,9 +186,9 @@ def package(env, app, manifest, output):
     return output / archive.name
 
 
-def run_simulator(app, bundle, device, screenshot):
+def run_simulator(app, bundle, device, screenshot, expect_file=None):
     def simctl(*args):
-        return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=180).strip()
+        return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=360).strip()
 
     runtimes = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
     phones = [
@@ -209,13 +209,32 @@ def run_simulator(app, bundle, device, screenshot):
     if not os.environ.get("CI"):
         subprocess.run(["open", "-a", "Simulator"], check=True)
     simctl("install", uid, app)
-    pid = simctl("launch", "--terminate-running-process", uid, bundle).split()[-1]
-    time.sleep(8)
-    if (
-        not pid.isdigit()
-        or subprocess.run(["ps", "-p", pid], check=False, stdout=subprocess.DEVNULL).returncode
-    ):
-        raise ValueError("The app exited after launch. Check the simulator console for Python errors.")
+    container = Path(simctl("get_app_container", uid, bundle, "data"))
+    marker = container / "Documents" / expect_file if expect_file else None
+    previous = marker.stat().st_mtime_ns if marker and marker.exists() else None
+    stdout = screenshot.parent / "stdout.log"
+    stderr = screenshot.parent / "stderr.log"
+    print(f"Launching {bundle}…", flush=True)
+    launched = simctl(
+        "launch", "--terminate-running-process", f"--stdout={stdout}", f"--stderr={stderr}", uid, bundle
+    )
+    print(launched, flush=True)
+    pid = launched.split()[-1]
+    for attempt in range(60 if marker else 8):
+        time.sleep(1)
+        if (
+            not pid.isdigit()
+            or subprocess.run(["ps", "-p", pid], check=False, stdout=subprocess.DEVNULL).returncode
+        ):
+            for log in (stdout, stderr):
+                if log.is_file():
+                    print(log.read_text(errors="replace")[-4000:], file=sys.stderr)
+            raise ValueError(f"The app exited after launch. Check the console logs in {screenshot.parent}.")
+        if marker and marker.is_file() and marker.stat().st_mtime_ns != previous and attempt >= 7:
+            print(f"Simulator test passed. Found a new Documents/{expect_file}.")
+            break
+    else:
+        if marker:
+            raise ValueError(f"The app did not create Documents/{expect_file} within a minute.")
     simctl("io", uid, "screenshot", screenshot)
     print(f"Running on {phone['name']}. Screenshot saved to {screenshot}")
-    return Path(simctl("get_app_container", uid, bundle, "data"))

@@ -36,6 +36,8 @@ jobs:
           uv tool install --python 3.15.2 "$tool"
           pyside6-ios doctor
       - name: Build and verify the IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
         working-directory: ${{ env.PROJECT }}
         run: |
           if [[ "$GITHUB_REPOSITORY" == "EchterAlsFake/PySide6-to-iOS" ]]; then
@@ -66,6 +68,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - name: Start an available iPhone while the app builds
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r, group in json.load(sys.stdin)["devices"].items() if ".iOS-" in r for d in group if d["name"].startswith("iPhone")))')
+          xcrun simctl boot "$phone"
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
       - name: Launch the starter and exercise Pillow inside the simulator
         run: |
           uv tool install --python 3.15.2 .
@@ -77,7 +84,12 @@ jobs:
           import runpy\
           runpy.run_path(str(Path(__file__).with_name("simulator_probe.py")))
           ' main.py
-          pyside6-ios run --expect-file pillow-ok
+          SIMCTL_CHILD_QT_QUICK_BACKEND=software pyside6-ios run --device "$PHONE" --expect-file pillow-ok
+      - name: Show simulator startup errors
+        if: failure()
+        run: |
+          xcrun simctl spawn "$PHONE" log show --last 2m --predicate 'process == "Hello_bin" OR process == "Hello"' --style compact | tail -80
+          find ~/Library/Logs/DiagnosticReports -name 'Hello*.ips' -exec head -c 4000 {} \;
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -85,4 +97,5 @@ jobs:
           include-hidden-files: true
           path: |
             Hello/dist/simulator/screen.png
+            Hello/dist/simulator/*.log
             Hello/.pyside6-ios/simulator.json
