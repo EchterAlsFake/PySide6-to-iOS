@@ -69,7 +69,20 @@ Keep credentials and private data outside the folders you ship. The CLI discover
 
 ## Build on GitHub without a Mac
 
-Save this as `.github/workflows/iphone.yml` in your app repository. Commit it with your code, `.python-version` and `pyproject.toml` on your default branch.
+Run this from the root of your app repository.
+
+```sh
+pyside6-ios init --github
+```
+
+Commit the generated `.github/workflows/iphone.yml` with your code, `.python-version` and `pyproject.toml` on your default branch.
+
+Open **Actions → iPhone → Run workflow**. Download **ios-app** from the finished run and unzip it. The IPA is inside `dist/`.
+
+<details>
+<summary>Already have a workflow, or keep your app in a subfolder?</summary>
+
+You can call the build job directly. Change `project` to the path of your app.
 
 ```yaml
 name: iPhone
@@ -83,7 +96,7 @@ jobs:
       project: .
 ```
 
-Open **Actions → iPhone → Run workflow**. Download **ios-app** from the finished run and unzip it. The IPA is inside `dist/`. If the app is in a subfolder, change `project` to that path.
+</details>
 
 ## Will my dependencies work?
 

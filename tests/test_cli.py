@@ -44,6 +44,23 @@ class CommandTests(unittest.TestCase):
         self.assertIn(".python-version", message)
         self.assertNotIn("Traceback", message)
 
+    def test_generate_workflow_only_when_requested(self):
+        workflow = self.app / ".github/workflows/iphone.yml"
+        self.assertFalse(workflow.exists())
+        self.run_cli("init", "--github", self.app)
+        self.assertIn("uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml", workflow.read_text())
+        workflow.write_text("# user-owned")
+        self.run_cli("init", "--github", self.app)
+        self.assertEqual(workflow.read_text(), "# user-owned")
+
+    def test_warn_about_styles_missing_from_qml(self):
+        main = self.app / "main.py"
+        self.assertNotIn("setStyle", main.read_text())
+        main.write_text('QQuickStyle.setStyle("Material")')
+        self.assertIn("QtQuick.Controls.Material", self.run_cli("check", "--project", self.app))
+        (self.app / "Main.qml").write_text("import QtQuick.Controls.Material")
+        self.assertNotIn("Warning", self.run_cli("check", "--project", self.app))
+
     def test_existing_app_and_entrypoint(self):
         (self.app / "src").mkdir()
         (self.app / "src/start.py").write_text("from PySide6 import QtWidgets\nimport PySide6.QtNetwork")

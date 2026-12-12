@@ -23,7 +23,19 @@ HERE = Path(__file__).parent
 STARTER = HERE / "starter" if (HERE / "starter").exists() else HERE.parent / "scripts/examples/hello"
 
 
-def initialize(root, bundle_id=None):
+WORKFLOW = """name: iPhone
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@ios-cli
+    with:
+      project: .
+"""
+
+
+def initialize(root, bundle_id=None, github=False):
     root.mkdir(parents=True, exist_ok=True)
     name = re.sub("[^A-Za-z0-9]", "", root.name) or "Hello"
     if not name[0].isalpha():
@@ -50,6 +62,13 @@ bundle-id = "{bundle_id}"
         files[".python-version"] = PYTHON + "\n"
     if not (root / ".gitignore").exists():
         files[".gitignore"] = ".pyside6-ios/\ndist/\n.venv/\n__pycache__/\n"
+    if github:
+        workflow = root / ".github/workflows/iphone.yml"
+        if not workflow.resolve().is_relative_to(root):
+            raise ValueError("Keep the workflow directory inside this repository.")
+        if not workflow.exists():
+            workflow.parent.mkdir(parents=True, exist_ok=True)
+            files[str(workflow.relative_to(root))] = WORKFLOW
     for filename, content in files.items():
         with (root / filename).open("x") as stream:
             stream.write(content)
@@ -59,6 +78,8 @@ bundle-id = "{bundle_id}"
     if not (root / "main.py").exists():
         print("Set entry in [tool.pyside6-ios] if your app starts somewhere other than main.py.")
     print("Next, run pyside6-ios check from the project folder.")
+    if github:
+        print("Commit .github/workflows/iphone.yml with your app, then open Actions → iPhone → Run workflow.")
 
 
 def validate_bundle(value):
@@ -99,6 +120,12 @@ class Project:
         self.version = settings.get("version", metadata.get("version", "1.0"))
         if not re.fullmatch(r"\d+(?:\.\d+){0,2}", self.version):
             raise ValueError('Set version = "1.0.0" in [tool.pyside6-ios] for a numeric iOS version.')
+        for key in ("include", "modules", "extras", "exclude"):
+            if key in settings and (
+                not isinstance(settings[key], list)
+                or any(not isinstance(value, str) for value in settings[key])
+            ):
+                raise ValueError(f"{key} must be a list of strings in [tool.pyside6-ios].")
         self.entry = relative(settings.get("entry", "main.py"))
         self.recipes = project_recipes(root, settings.get("recipes", {}))
 
@@ -136,6 +163,8 @@ class Project:
     def copy_app(self, destination):
         destination.mkdir()
         modules = {"Core", "Gui"}
+        styles = set()
+        qml_styles = set()
         for item in self.files():
             target = destination / item
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +172,17 @@ class Project:
             if item.suffix == ".py":
                 tree = ast.parse(target.read_bytes(), filename=str(item))
                 for node in ast.walk(tree):
+                    if (
+                        isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "setStyle"
+                        and isinstance(node.func.value, ast.Name)
+                        and node.func.value.id == "QQuickStyle"
+                        and node.args
+                        and isinstance(node.args[0], ast.Constant)
+                        and isinstance(node.args[0].value, str)
+                    ):
+                        styles.add(node.args[0].value)
                     if isinstance(node, ast.ImportFrom) and node.module == "PySide6":
                         modules.update(a.name[2:] for a in node.names if a.name.startswith("Qt"))
                     if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -154,7 +194,15 @@ class Project:
                             if package.startswith("PySide6.Qt"):
                                 modules.add(package.split(".")[1][2:])
             if item.suffix == ".qml":
+                qml_styles.update(
+                    re.findall(r"^\s*import\s+QtQuick\.Controls\.(\w+)", target.read_text(), re.MULTILINE)
+                )
                 modules.update(["Network", "Qml", "Quick", "QuickControls2", "OpenGL", "Svg"])
+        for style in sorted(styles - qml_styles - {"Basic", "iOS"}):
+            print(
+                f"Warning — Qt may skip the {style} style during static linking. "
+                f"Add 'import QtQuick.Controls.{style}' to your QML or use the default iOS style."
+            )
         if self.entry != Path("main.py"):
             (destination / "main.py").write_text(
                 "import runpy, sys\nfrom pathlib import Path\n"

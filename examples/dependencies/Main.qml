@@ -6,7 +6,7 @@ ApplicationWindow {
     width: 390
     height: 640
     visible: true
-    title: "Hello PySide6 on iOS"
+    title: "Native checks"
     property int taps: 0
     ColumnLayout {
         anchors.centerIn: parent

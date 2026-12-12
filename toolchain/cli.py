@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -26,6 +27,9 @@ def parser():
     commands = cli.add_subparsers(dest="command", required=True, metavar="command")
     init = commands.add_parser("init", help="create a sample app or fill in missing project files")
     init.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
+    init.add_argument(
+        "--github", action="store_true", help="add a manual GitHub Actions build for this repository"
+    )
     init.add_argument("--bundle-id", help="identifier for a new project, e.g. com.example.Hello")
     commands.add_parser("doctor", help="check this computer's Python, uv and Xcode setup")
     for cmd, help_text in [
@@ -81,7 +85,7 @@ def show_report(report):
 
 def execute(args):
     if args.command == "init":
-        project.initialize(args.folder.resolve(), args.bundle_id)
+        project.initialize(args.folder.resolve(), args.bundle_id, args.github)
         return
     if args.command == "doctor":
         doctor()
@@ -99,6 +103,8 @@ def execute(args):
     if not checking:
         apple.require_mac()
     state = app.root / ".pyside6-ios"
+    if state.resolve() != state or output.resolve() != output:
+        raise ValueError("Keep .pyside6-ios and dist inside the project, without symbolic links.")
     state.mkdir(exist_ok=True)
     report = state / ("simulator.json" if simulator else "device.json")
     smoke = args.smoke.read_text() if args.smoke else ""
@@ -177,7 +183,15 @@ def main():
             file=sys.stderr,
         )
         return 1
-    except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.TimeoutExpired) as error:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        SyntaxError,
+        zipfile.BadZipFile,
+        subprocess.TimeoutExpired,
+    ) as error:
         print(f"Error in {args.command} — {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
