@@ -29,7 +29,7 @@ permissions:
   contents: read
 jobs:
   build:
-    uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@ios-cli
+    uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@master
     with:
       project: .
 """

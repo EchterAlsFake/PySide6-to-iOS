@@ -6,10 +6,10 @@ Have an Apple Silicon Mac with Xcode? You can run the app in Simulator or build 
 
 ## Try it with a new app
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. The CLI currently lives on the `ios-cli` branch. Run this once in your terminal.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git. Run this once in your terminal.
 
 ```sh
-uv tool install --python 3.15.2 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@ios-cli
+uv tool install --python 3.15.2 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master
 ```
 
 If your shell can't find `pyside6-ios`, run `uv tool update-shell` and open a new terminal.
@@ -91,7 +91,7 @@ permissions:
   contents: read
 jobs:
   build:
-    uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@ios-cli
+    uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@master
     with:
       project: .
 ```

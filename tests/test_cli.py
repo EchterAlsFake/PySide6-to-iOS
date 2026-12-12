@@ -48,7 +48,9 @@ class CommandTests(unittest.TestCase):
         workflow = self.app / ".github/workflows/iphone.yml"
         self.assertFalse(workflow.exists())
         self.run_cli("init", "--github", self.app)
-        self.assertIn("uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml", workflow.read_text())
+        self.assertIn(
+            "uses: EchterAlsFake/PySide6-to-iOS/.github/workflows/ios.yml@master", workflow.read_text()
+        )
         workflow.write_text("# user-owned")
         self.run_cli("init", "--github", self.app)
         self.assertEqual(workflow.read_text(), "# user-owned")
