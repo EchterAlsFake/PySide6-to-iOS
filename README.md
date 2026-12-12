@@ -121,6 +121,6 @@ A successful check covers dependency staging. To exercise your code, try `pyside
 | `pyside6-ios verify dist/Hello.ipa` | Compare bundled packages and framework links with `dependencies.json` beside the IPA. |
 | `pyside6-ios --help` | See all commands. Add `--help` after a command to see its options. |
 
-Keep `dependencies.json` and `pylock.ios.toml` with the IPA you tested. A later build can pick up newer packages. The compatibility reports live in `.pyside6-ios/`. Add that folder and `dist/` to your `.gitignore`.
+Keep `dependencies.json` and `pylock.ios.toml` with the IPA you tested. A later build can pick up newer packages. The compatibility reports and full Xcode logs live in `.pyside6-ios/`. Add that folder and `dist/` to your `.gitignore`.
 
 For the lower-level tools, see the [dependency guide](TOOLCHAIN.md), [manual deployment guide](DEPLOYMENT.md) and [Qt build matrix](RELEASE_MATRIX.md).

@@ -137,9 +137,9 @@ def execute(args):
             kit=work / "kit" if env else None,
             cache=state / "native-cache",
         )
+        if smoke:
+            print("Host smoke test passed.")
         if checking:
-            if smoke:
-                print("Host smoke test passed.")
             count = len(versions)
             status = (
                 f"Checked {count} extra package{'s' if count != 1 else ''}."

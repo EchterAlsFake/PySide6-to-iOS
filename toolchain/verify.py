@@ -50,6 +50,8 @@ def check_app(path: Path, manifest: Path | None = None, extra_check=None) -> Non
             def read(name):
                 return archive.read(root + name)
 
+        if "Info.plist" not in files:
+            raise ValueError(f"Expected an iOS application with an Info.plist at {path}")
         if extra_check:
             extra_check(files, read)
         if manifest is not None:

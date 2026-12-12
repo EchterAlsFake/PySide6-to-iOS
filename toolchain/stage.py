@@ -144,8 +144,11 @@ def smoke(vendor, work, versions, sources, code):
         destination.parent.mkdir(exist_ok=True, parents=True)
         shutil.copy2(binary, destination)
     if code:
-        script = "import sys\nsys.path.insert(0, sys.argv[1])\n" + code
-        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", script, str(test)], cwd=work, check=True)
+        smoke_file = work / "smoke.py"
+        smoke_file.write_text(code)
+        script = "import sys, runpy; sys.path.insert(0, sys.argv[1]); runpy.run_path(sys.argv[2], run_name='__main__')"
+        subprocess.run([sys.executable, "-I", "-S", "-B", "-c", script, str(test), str(smoke_file)],
+                       cwd=work, check=True)
     return host
 
 

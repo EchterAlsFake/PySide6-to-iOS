@@ -141,35 +141,44 @@ def build(project, work, payload, modules, env, target, manifest):
     sdk = "iphonesimulator" if sim else "iphoneos"
     destination = "generic/platform=iOS Simulator" if sim else "generic/platform=iOS"
     print(f"Compiling {project.title} for {sdk}…", flush=True)
-    subprocess.run(
-        [
-            "xcodebuild",
-            "-quiet",
-            "-project",
-            xcode,
-            "-scheme",
-            project.title,
-            "-configuration",
-            "Release",
-            "-sdk",
-            sdk,
-            "-destination",
-            destination,
-            "-derivedDataPath",
-            work / "derived",
-            "-jobs",
-            "4",
-            "ARCHS=arm64",
-            "ONLY_ACTIVE_ARCH=YES",
-            "CODE_SIGNING_ALLOWED=NO",
-            "CODE_SIGNING_REQUIRED=NO",
-            "CODE_SIGN_IDENTITY=-",
-            "EXPANDED_CODE_SIGN_IDENTITY=-",
-            "EXPANDED_CODE_SIGN_IDENTITY_NAME=ad-hoc",
-            "build",
-        ],
-        check=True,
-    )
+    command = [
+        "xcodebuild",
+        "-quiet",
+        "-project",
+        xcode,
+        "-scheme",
+        project.title,
+        "-configuration",
+        "Release",
+        "-sdk",
+        sdk,
+        "-destination",
+        destination,
+        "-derivedDataPath",
+        work / "derived",
+        "-jobs",
+        "4",
+        "ARCHS=arm64",
+        "ONLY_ACTIVE_ARCH=YES",
+        "CODE_SIGNING_ALLOWED=NO",
+        "CODE_SIGNING_REQUIRED=NO",
+        "CODE_SIGN_IDENTITY=-",
+        "EXPANDED_CODE_SIGN_IDENTITY=-",
+        "EXPANDED_CODE_SIGN_IDENTITY_NAME=ad-hoc",
+        "build",
+    ]
+    log = project.root / ".pyside6-ios" / f"xcodebuild-{sdk}.log"
+    if log.is_symlink():
+        raise ValueError(f"Choose a regular file for the build log at {log}.")
+    with log.open("w") as stream:
+        result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False)
+    if result.returncode:
+        lines = log.read_text(errors="replace").splitlines()
+        errors = [line for line in lines if "error:" in line.lower() or "undefined symbols" in line.lower()]
+        for line in (errors or lines)[-12:]:
+            print(line[:500], file=sys.stderr)
+        raise ValueError(f"Xcode could not build {project.title}. Full build log at {log}.")
+    print(f"Xcode build log saved to {log}", flush=True)
     result = work / f"derived/Build/Products/Release-{sdk}/{project.title}.app"
     verify.check_app(result, manifest)
     return result

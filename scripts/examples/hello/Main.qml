@@ -13,7 +13,12 @@ ApplicationWindow {
         spacing: 20
         Label { text: "Hello Python + Qt!"; font.pixelSize: 24 }
         Button {
-            text: "Tapped " + taps + " times"
+            Layout.alignment: Qt.AlignHCenter
+            Layout.minimumWidth: 140
+            Layout.minimumHeight: 44
+            text: taps === 0 ? qsTr("Tap me")
+                 : taps === 1 ? qsTr("Tapped once")
+                 : qsTr("Tapped %1 times").arg(taps)
             onClicked: taps += 1
         }
     }
