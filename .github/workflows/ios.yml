@@ -1,0 +1,88 @@
+name: Build a PySide6 iOS app
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: Directory containing the app
+        type: string
+        default: .
+  push:
+    branches: [master, ios-cli]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      PROJECT: ${{ inputs.project || 'examples/dependencies' }}
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - name: Install pyside6-ios
+        run: |
+          tool='git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@ios-cli'
+          if [[ "$GITHUB_REPOSITORY" == "EchterAlsFake/PySide6-to-iOS" ]]; then tool=.; fi
+          uv tool install --python 3.15.2 "$tool"
+          pyside6-ios doctor
+      - name: Build and verify the IPA
+        working-directory: ${{ env.PROJECT }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" == "EchterAlsFake/PySide6-to-iOS" ]]; then
+            pyside6-ios package --smoke smoke.py
+          else
+            pyside6-ios package
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: ios-app
+          include-hidden-files: true
+          path: |
+            ${{ env.PROJECT }}/dist/*.ipa
+            ${{ env.PROJECT }}/dist/*.ipa.sha256
+            ${{ env.PROJECT }}/dist/dependencies.json
+            ${{ env.PROJECT }}/dist/pylock.ios.toml
+            ${{ env.PROJECT }}/.pyside6-ios/device.json
+
+  simulator:
+    if: github.repository == 'EchterAlsFake/PySide6-to-iOS'
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - name: Launch the starter and exercise Pillow inside the simulator
+        run: |
+          uv tool install --python 3.15.2 .
+          pyside6-ios init Hello
+          cp tests/simulator_probe.py Hello/
+          cd Hello
+          sed -i '' 's/"PySide6==6.12.0"/"PySide6==6.12.0", "Pillow"/' pyproject.toml
+          sed -i '' '/raise SystemExit(app.exec())/i\
+          import runpy\
+          runpy.run_path(str(Path(__file__).with_name("simulator_probe.py")))
+          ' main.py
+          pyside6-ios run --expect-file pillow-ok
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: simulator-check
+          include-hidden-files: true
+          path: |
+            Hello/dist/simulator/screen.png
+            Hello/.pyside6-ios/simulator.json

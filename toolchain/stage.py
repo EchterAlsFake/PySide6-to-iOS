@@ -18,6 +18,7 @@ else:
     from native_build import RECIPES, build_extensions, fetch_sources
 
 TARGET = "arm64-apple-ios"
+SIMULATOR = "arm64-apple-ios-simulator"
 
 
 def normalize(name):
@@ -35,7 +36,7 @@ def project_inputs(repo):
     return [req for req in requirements if normalize(re.match(r"[\w.-]+", req)[0]) not in exclude]
 
 
-def resolve(repo, work):
+def resolve(repo, work, target=TARGET):
     version = (repo / ".python-version").read_text().strip()
     if tuple(map(int, version.split("."))) != sys.version_info[:3]:
         raise ValueError(f"Run iOS staging with the project Python {version}")
@@ -48,26 +49,35 @@ def resolve(repo, work):
         return []
     inputs.write_text("\n".join(requirements) + "\n")
     lock = work / "pylock.ios.toml"
-    subprocess.run(["uv", "pip", "compile", "--upgrade", "--python", sys.executable, "--python-platform", TARGET,
+    subprocess.run(["uv", "pip", "compile", "--upgrade", "--python", sys.executable, "--python-platform", target,
                     "--python-version", version, "--format", "pylock.toml", "--no-header",
                     "--quiet", str(inputs), "-o", str(lock)], check=True)
     return tomllib.loads(lock.read_text()).get("packages", [])
 
 
-def split(packages):
-    wheels, sources = [], {}
+def split(packages, *, target=TARGET, recipes=None, report=None):
+    wheels, sources, missing, inventory = [], {}, [], []
+    suffix = "_arm64_iphonesimulator.whl" if target == SIMULATOR else "_arm64_iphoneos.whl"
     for package in packages:
         name, version = package["name"], package["version"]
-        # uv filters wheel tags for the target. Avoid universal fallbacks to
-        # macOS binaries or a source build using the host compiler.
-        hashes = [w["hashes"]["sha256"] for w in package.get("wheels", [])
-                  if w["url"].endswith(("-any.whl", "_arm64_iphoneos.whl"))]
-        if hashes:
-            wheels.append(f"{name}=={version}" + "".join(f" --hash=sha256:{h}" for h in hashes))
-        elif name in RECIPES and "sdist" in package:
+        matches = [w for w in package.get("wheels", []) if w["url"].endswith(("-any.whl", suffix))]
+        if matches:
+            hashes = "".join(f" --hash=sha256:{w['hashes']['sha256']}" for w in matches)
+            wheels.append(f"{name}=={version}{hashes}")
+            method = "native wheel" if any(w["url"].endswith(suffix) for w in matches) else "pure wheel"
+        elif target == TARGET and (name in RECIPES or name in (recipes or {})) and "sdist" in package:
             sources[name] = package
+            method = "built-in recipe" if name in RECIPES else "project recipe"
         else:
-            raise ValueError(f"No iPhone wheel or native recipe for {name}=={version}")
+            missing.append(f"{name}=={version}")
+            method = "unsupported"
+        inventory.append(dict(name=name, version=version, method=method))
+    if report:
+        report.write_text(json.dumps(dict(target=target, packages=inventory), indent=2) + "\n")
+    if missing:
+        advice = ("Try the device target. Source recipes currently build for iPhones only."
+                  if target == SIMULATOR else "Choose a version with an iOS wheel or add a project recipe.")
+        raise ValueError(f"No wheel or recipe for {target} with {', '.join(missing)}. {advice}")
     return wheels, sources
 
 
@@ -99,7 +109,9 @@ def smoke(vendor, work, versions, sources, code):
                     "--python", sys.executable, *[f"{n}=={versions[n]}" if n in versions else n for n in sorted(native)]], check=True)
     test = work / "imports"
     shutil.copytree(vendor, test, ignore=shutil.ignore_patterns("*.so", "*.dylib", "*.fwork"))
-    for binary in host.rglob("*.so"):
+    for binary in host.rglob("*"):
+        if not binary.is_file() or not re.search(r"\.(?:so(?:\.[0-9.]+)?|dylib|pyd|dll)$", binary.name):
+            continue
         destination = test / binary.relative_to(host)
         destination.parent.mkdir(exist_ok=True, parents=True)
         shutil.copy2(binary, destination)
@@ -122,41 +134,44 @@ def manifest(vendor, versions):
     return {"python": sys.version.split()[0], "packages": versions, "files": files}
 
 
-def stage(project, work, *, smoke_code="", patch=None, kit=None, cache=None):
-    packages = resolve(project, work)
+def stage(project, work, *, smoke_code="", patch=None, kit=None, cache=None,
+          target=TARGET, recipes=None, report=None):
+    packages = resolve(project, work, target)
     versions = {p["name"]: p["version"] for p in packages}
-    wheels, sources = split(packages)
+    wheels, sources = split(packages, target=target, recipes=recipes, report=report)
     requirements = work / "wheels.txt"
     requirements.write_text("\n".join(wheels) + "\n")
     vendor = work / "vendor"
     vendor.mkdir()
     if wheels:
-        subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--python-platform", TARGET, "--python-version", sys.version.split()[0],
+        subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--python-platform", target, "--python-version", sys.version.split()[0],
                     "--no-deps", "--require-hashes", "--only-binary=:all:", "--link-mode", "copy",
                     "--target", str(vendor), "-r", str(requirements)], check=True)
     shutil.rmtree(vendor / "bin", ignore_errors=True)
     (vendor / ".lock").unlink(missing_ok=True)
-    trees = fetch_sources(work, sources, vendor)
+    trees = fetch_sources(work, sources, vendor, recipes)
     check_versions(vendor, versions)
     if patch:
         patch(vendor)
-    host = smoke(vendor, work, versions, sources, smoke_code)
+    host = work / "host"
+    if smoke_code or {"cryptography", "curl-cffi"} & trees.keys():
+        host = smoke(vendor, work, versions, sources, smoke_code)
     if kit:
         framework = kit / "runtime/Python.xcframework"
         header = (framework / "ios-arm64/Python.framework/Headers/patchlevel.h").read_text()
         version = re.search(r'^#define\s+PY_VERSION\s+"([^"]+)"', header, re.M)
         if not version or version[1] != sys.version.split()[0]:
             raise ValueError("Embedded Python and staging interpreter versions differ")
-        build_extensions(work, trees, vendor, host, cache, framework)
-        verify_native(kit, vendor)
+        build_extensions(work, trees, vendor, host, cache, framework, recipes)
+        verify_native(kit, vendor, target)
     return versions
 
 
-def verify_native(kit, vendor):
+def verify_native(kit, vendor, target=TARGET):
     inspector = runpy.run_path(str(kit / "helpers/PySide6-to-iOS/scripts/inspect-ios.py"))
     for binary in vendor.rglob("*.so"):
         records = list(inspector["native_records"](binary.read_bytes(), str(binary)))
-        inspector["validate"](records, "ios_arm64", 15 << 16)
+        inspector["validate"](records, "ios_arm64_simulator" if target == SIMULATOR else "ios_arm64", 15 << 16)
 
 
 def finish(work, output, versions, **metadata):

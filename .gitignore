@@ -12,3 +12,8 @@ __pycache__/
 .env
 credentials.toml
 **/deployment/
+/dist/
+/uv.lock
+
+**/.pyside6-ios/
+/examples/*/dist/

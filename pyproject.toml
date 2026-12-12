@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pyside6-ios-toolchain"
+version = "0.1.0"
+description = "Check Python dependencies, run a PySide6 app in the iOS Simulator and build a re-signable IPA"
+readme = "README.md"
+requires-python = ">=3.15,<3.16"
+dependencies = ["packaging>=24", "uv>=0.11"]
+
+[project.scripts]
+pyside6-ios = "pyside6_ios.cli:main"
+
+[project.urls]
+Repository = "https://github.com/EchterAlsFake/PySide6-to-iOS"
+
+[tool.hatch.build.targets.wheel]
+packages = ["toolchain"]
+
+[tool.hatch.build.targets.wheel.sources]
+"toolchain" = "pyside6_ios"
+
+[tool.hatch.build.targets.wheel.force-include]
+"scripts/examples/hello/main.py" = "pyside6_ios/starter/main.py"
+"scripts/examples/hello/Main.qml" = "pyside6_ios/starter/Main.qml"
+"scripts/bundle-vendor.sh" = "pyside6_ios/bundle-vendor.sh"
+
+[tool.hatch.build.targets.sdist]
+include = ["toolchain", "scripts/examples/hello", "scripts/bundle-vendor.sh", "README.md", "pyproject.toml"]
