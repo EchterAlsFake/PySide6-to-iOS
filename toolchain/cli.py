@@ -1,20 +1,28 @@
 """Command line entry point for pyside6-ios."""
+
 import argparse
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from . import apple, kit, project, stage, verify
 
 
 def parser():
-    cli = argparse.ArgumentParser(prog="pyside6-ios", description="Build a PySide6 app for iPhone or try it in Simulator.",
-                                  epilog="First time? Run pyside6-ios init Hello, then cd Hello and run pyside6-ios check.")
-    cli.add_argument("--version", action="version", version="%(prog)s " + version("pyside6-ios-toolchain"))
+    cli = argparse.ArgumentParser(
+        prog="pyside6-ios",
+        description="Build a PySide6 app for iPhone or try it in Simulator.",
+        epilog="First time? Run pyside6-ios init Hello, then cd Hello and run pyside6-ios check.",
+    )
+    try:
+        release = version("pyside6-ios-toolchain")
+    except PackageNotFoundError:
+        release = "source tree"
+    cli.add_argument("--version", action="version", version="%(prog)s " + release)
     commands = cli.add_subparsers(dest="command", required=True, metavar="command")
     init = commands.add_parser("init", help="create a sample app or fill in missing project files")
     init.add_argument("folder", type=Path, nargs="?", default=Path.cwd())
@@ -27,13 +35,21 @@ def parser():
         ("package", "build, verify and package a device IPA for re-signing"),
     ]:
         sub = commands.add_parser(cmd, help=help_text, description=help_text.capitalize())
-        sub.add_argument("--project", type=Path, default=Path.cwd(), help="app directory (defaults to the current folder)")
-        sub.add_argument("--smoke", type=Path, help="run a trusted Python test file with the staged packages on this computer")
+        sub.add_argument(
+            "--project", type=Path, default=Path.cwd(), help="app directory (defaults to the current folder)"
+        )
+        sub.add_argument(
+            "--smoke",
+            type=Path,
+            help="run a trusted Python test file with the staged packages on this computer",
+        )
         if cmd in ("check", "build"):
             sub.add_argument("--simulator", action="store_true", help="target the ARM64 iOS simulator")
         if cmd == "run":
             sub.add_argument("--device", help="simulator name or UDID")
-            sub.add_argument("--expect-file", help="require a file written by the app in its Documents folder")
+            sub.add_argument(
+                "--expect-file", help="require a file written by the app in its Documents folder"
+            )
     check = commands.add_parser("verify", help="compare a built .app or .ipa with its dependency manifest")
     check.add_argument("app", type=Path)
     check.add_argument("--manifest", type=Path, help="defaults to dependencies.json beside the app or IPA")
@@ -91,22 +107,40 @@ def execute(args):
         work = Path(tmp)
         payload = work / "payload"
         modules = app.copy_app(payload)
-        env = None
-        if not checking:
-            print("Preparing the verified Python and Qt downloads…", flush=True)
-            env = kit.prepare(work / "kit", app.root, target=target, qt=app.qt)
+        platform = stage.SIMULATOR if simulator else stage.TARGET
         print("Checking the latest compatible dependencies…", flush=True)
         report.unlink(missing_ok=True)
         try:
-            versions = stage.stage(app.root, work, smoke_code=smoke, kit=work / "kit" if env else None,
-                                   cache=state / "native-cache", recipes=app.recipes, report=report,
-                                   target=stage.SIMULATOR if simulator else stage.TARGET)
+            packages = stage.resolve(app.root, work, platform)
+            selection = stage.split(packages, target=platform, recipes=app.recipes, report=report)
         finally:
             show_report(report)
+        env = None
+        if not checking:
+            if "cryptography" in selection[1] and not shutil.which("rustup"):
+                raise ValueError("Install Rust via rustup to build cryptography for iPhone.")
+            print("Preparing the verified Python and Qt downloads…", flush=True)
+            env = kit.prepare(work / "kit", app.root, target=target, qt=app.qt)
+        versions = stage.install(
+            work,
+            packages,
+            selection,
+            target=platform,
+            recipes=app.recipes,
+            smoke_code=smoke,
+            kit=work / "kit" if env else None,
+            cache=state / "native-cache",
+        )
         if checking:
             if smoke:
                 print("Host smoke test passed.")
-            print(f"Checked {len(versions)} packages. Run pyside6-ios {'run' if simulator else 'package'} on a Mac.")
+            count = len(versions)
+            status = (
+                f"Checked {count} extra package{'s' if count != 1 else ''}."
+                if count
+                else "Ready. Qt is included and your app needs no extra packages."
+            )
+            print(f"{status} Run pyside6-ios {'run' if simulator else 'package'} on a Mac.")
             return
         manifest = work / "dependencies.json"
         inventory = stage.manifest(work / "vendor", versions)
@@ -131,7 +165,7 @@ def execute(args):
         if args.command == "run":
             container = apple.run_simulator(result, app.bundle, args.device, output / "screen.png")
             if args.expect_file:
-                marker = container / "Documents" / project.relative(args.expect_file)
+                marker = container / "Documents" / stage.relative(args.expect_file)
                 if not marker.is_file():
                     raise ValueError(f"The app did not create Documents/{args.expect_file}.")
                 print(f"Simulator test passed. Found Documents/{args.expect_file}.")
@@ -142,7 +176,10 @@ def main():
     try:
         execute(args)
     except subprocess.CalledProcessError as error:
-        print(f"Error running {Path(error.cmd[0]).name} (exit {error.returncode}). See the output above.", file=sys.stderr)
+        print(
+            f"Error running {Path(error.cmd[0]).name} (exit {error.returncode}). See the output above.",
+            file=sys.stderr,
+        )
         return 1
     except (OSError, ValueError, KeyError, TypeError, SyntaxError, subprocess.TimeoutExpired) as error:
         print(f"Error in {args.command} — {error}", file=sys.stderr)

@@ -120,7 +120,17 @@ def build_extensions(work, trees, vendor, host, cache, framework, recipes=None):
             # A local script can depend on arbitrary files. Always rebuild it.
             output = work / f"output-{name}" / binary
             output.parent.mkdir(exist_ok=True, parents=True)
-            subprocess.run([sys.executable, custom["script"], source, output], env=env, check=True)
+            print(f"Building {name} with the project recipe", flush=True)
+            if custom["script"]:
+                command = [sys.executable, custom["script"], source, output]
+            else:
+                headers = framework / "ios-arm64/Python.framework/Headers"
+                sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+                command = ["xcrun", "--sdk", "iphoneos", "clang", "-target", "arm64-apple-ios15.0",
+                           "-isysroot", sdk, "-I", headers, "-I", source, "-O2", "-fPIC",
+                           "-dynamiclib", "-undefined", "dynamic_lookup",
+                           *(source / f for f in custom["files"]), "-o", output]
+            subprocess.run(command, env=env, check=True)
             if output.is_symlink() or not output.is_file():
                 raise ValueError(f"Recipe for {name} must write {output}")
             (vendor / binary).parent.mkdir(exist_ok=True, parents=True)

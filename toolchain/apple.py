@@ -1,4 +1,5 @@
 """Build in a private staging directory. Never patch the user's Python installation."""
+
 import configparser
 import json
 import os
@@ -22,7 +23,9 @@ if not BUNDLE.exists():
 
 def require_mac():
     if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise ValueError("Building needs an Apple Silicon Mac with Xcode. Use the GitHub Actions workflow or run pyside6-ios check here.")
+        raise ValueError(
+            "Building needs an Apple Silicon Mac with Xcode. Use the GitHub Actions workflow or run pyside6-ios check here."
+        )
     if not os.environ.get("DEVELOPER_DIR"):
         os.environ["DEVELOPER_DIR"] = subprocess.check_output(["xcode-select", "-p"], text=True).strip()
     subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], check=True, stdout=subprocess.DEVNULL)
@@ -51,8 +54,11 @@ def prepare_host(env):
 def customize(project, xcode, payload, vendor, framework):
     plist = xcode.parent / "Info.plist"
     info = plistlib.loads(plist.read_bytes())
-    info.update(CFBundleShortVersionString=project.version, CFBundleVersion=project.version,
-                CFBundleIdentifier=project.bundle)
+    info.update(
+        CFBundleShortVersionString=project.version,
+        CFBundleVersion=project.version,
+        CFBundleIdentifier=project.bundle,
+    )
     plist.write_bytes(plistlib.dumps(info))
     pbx = xcode / "project.pbxproj"
     text = pbx.read_text()
@@ -63,7 +69,7 @@ def customize(project, xcode, payload, vendor, framework):
         f"VENDOR_DIR={shlex.quote(str(vendor))} PYTHON_XCFRAMEWORK={shlex.quote(str(framework))} "
         f"/bin/bash {shlex.quote(str(BUNDLE))}\n"
     )
-    text, count = re.subn(pattern, lambda m: m[1] + json.dumps(script) + ";", text, flags=re.S)
+    text, count = re.subn(pattern, lambda m: m[1] + json.dumps(script) + ";", text, flags=re.DOTALL)
     if count != 1:
         raise ValueError("Expected one Copy Python Packages phase in the generated Xcode project.")
     pbx.write_text(text)
@@ -78,35 +84,92 @@ def build(project, work, payload, modules, env, target, manifest):
     wheels = env["IOS_WORK_ROOT"] / "wheels"
     qml = sorted(str(p.relative_to(app)) for p in app.rglob("*.qml"))
     config = configparser.ConfigParser(interpolation=None)
-    config.read_dict({
-        "app": dict(title=project.title, input_file=app / "main.py", project_dir=app,
-                    exec_directory=".", project_file="", icon=""),
-        "python": dict(packages="", android_packages=""),
-        "qt": dict(modules=",".join(modules), qml_files=",".join(qml), excluded_qml_plugins="", plugins=""),
-        "android": dict(wheel_pyside="", wheel_shiboken="", plugins=""),
-        "ios": dict(bundle_id=project.bundle, version=project.version, deployment_target="15.0",
-                    xcframework_path=framework, team_id="", signing_style="Automatic", entitlements="",
-                    header_search_paths="", wheel_pyside=next(wheels.glob("pyside6-*.whl")),
-                    wheel_shiboken=next(wheels.glob("shiboken6-*.whl"))),
-        "nuitka": {"macos.permissions": "", "mode": "standalone", "extra_args": ""},
-        "buildozer": dict(mode="debug", recipe_dir="", jars_dir="", ndk_path="", sdk_path="", local_libs="", arch=""),
-    })
+    config.read_dict(
+        {
+            "app": {
+                "title": project.title,
+                "input_file": app / "main.py",
+                "project_dir": app,
+                "exec_directory": ".",
+                "project_file": "",
+                "icon": "",
+            },
+            "python": {"packages": "", "android_packages": ""},
+            "qt": {
+                "modules": ",".join(modules),
+                "qml_files": ",".join(qml),
+                "excluded_qml_plugins": "",
+                "plugins": "",
+            },
+            "android": {"wheel_pyside": "", "wheel_shiboken": "", "plugins": ""},
+            "ios": {
+                "bundle_id": project.bundle,
+                "version": project.version,
+                "deployment_target": "15.0",
+                "xcframework_path": framework,
+                "team_id": "",
+                "signing_style": "Automatic",
+                "entitlements": "",
+                "header_search_paths": "",
+                "wheel_pyside": next(wheels.glob("pyside6-*.whl")),
+                "wheel_shiboken": next(wheels.glob("shiboken6-*.whl")),
+            },
+            "nuitka": {"macos.permissions": "", "mode": "standalone", "extra_args": ""},
+            "buildozer": {
+                "mode": "debug",
+                "recipe_dir": "",
+                "jars_dir": "",
+                "ndk_path": "",
+                "sdk_path": "",
+                "local_libs": "",
+                "arch": "",
+            },
+        }
+    )
     spec = app / "pysidedeploy.spec"
     with spec.open("w") as stream:
         config.write(stream)
-    subprocess.run([tools / "pyside6-ios-deploy", "-c", spec], check=True, cwd=app,
-                   env=dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"]))
+    subprocess.run(
+        [tools / "pyside6-ios-deploy", "-c", spec],
+        check=True,
+        cwd=app,
+        env=dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"]),
+    )
     xcode = app / "deployment" / target / f"{project.title}.xcodeproj"
     customize(project, xcode, payload, work / "vendor", framework)
     sim = target.endswith("_simulator")
     sdk = "iphonesimulator" if sim else "iphoneos"
     destination = "generic/platform=iOS Simulator" if sim else "generic/platform=iOS"
     print(f"Compiling {project.title} for {sdk}…", flush=True)
-    subprocess.run(["xcodebuild", "-quiet", "-project", xcode, "-scheme", project.title, "-configuration",
-                    "Release", "-sdk", sdk, "-destination", destination, "-derivedDataPath", work / "derived",
-                    "-jobs", "4", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=YES", "CODE_SIGNING_ALLOWED=NO",
-                    "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=-", "EXPANDED_CODE_SIGN_IDENTITY=-",
-                    "EXPANDED_CODE_SIGN_IDENTITY_NAME=ad-hoc", "build"], check=True)
+    subprocess.run(
+        [
+            "xcodebuild",
+            "-quiet",
+            "-project",
+            xcode,
+            "-scheme",
+            project.title,
+            "-configuration",
+            "Release",
+            "-sdk",
+            sdk,
+            "-destination",
+            destination,
+            "-derivedDataPath",
+            work / "derived",
+            "-jobs",
+            "4",
+            "ARCHS=arm64",
+            "ONLY_ACTIVE_ARCH=YES",
+            "CODE_SIGNING_ALLOWED=NO",
+            "CODE_SIGNING_REQUIRED=NO",
+            "CODE_SIGN_IDENTITY=-",
+            "EXPANDED_CODE_SIGN_IDENTITY=-",
+            "EXPANDED_CODE_SIGN_IDENTITY_NAME=ad-hoc",
+            "build",
+        ],
+        check=True,
+    )
     result = work / f"derived/Build/Products/Release-{sdk}/{project.title}.app"
     verify.check_app(result, manifest)
     return result
@@ -126,11 +189,19 @@ def package(env, app, manifest, output):
 def run_simulator(app, bundle, device, screenshot):
     def simctl(*args):
         return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=180).strip()
+
     runtimes = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
-    phones = [d for runtime, devices in runtimes.items() if ".iOS-" in runtime
-              for d in devices if d["name"].startswith("iPhone") and (not device or device in (d["name"], d["udid"]))]
+    phones = [
+        d
+        for runtime, devices in runtimes.items()
+        if ".iOS-" in runtime
+        for d in devices
+        if d["name"].startswith("iPhone") and (not device or device in (d["name"], d["udid"]))
+    ]
     if not phones:
-        raise ValueError("No matching iPhone simulator. Install an iOS runtime in Xcode Settings → Components.")
+        raise ValueError(
+            "No matching iPhone simulator. Install an iOS runtime in Xcode Settings → Components."
+        )
     phone = next((p for p in phones if p["state"] == "Booted"), phones[-1])
     uid = phone["udid"]
     print(f"Starting {phone['name']}…", flush=True)
@@ -140,7 +211,10 @@ def run_simulator(app, bundle, device, screenshot):
     simctl("install", uid, app)
     pid = simctl("launch", "--terminate-running-process", uid, bundle).split()[-1]
     time.sleep(8)
-    if not pid.isdigit() or subprocess.run(["ps", "-p", pid], stdout=subprocess.DEVNULL).returncode:
+    if (
+        not pid.isdigit()
+        or subprocess.run(["ps", "-p", pid], check=False, stdout=subprocess.DEVNULL).returncode
+    ):
         raise ValueError("The app exited after launch. Check the simulator console for Python errors.")
     simctl("io", uid, "screenshot", screenshot)
     print(f"Running on {phone['name']}. Screenshot saved to {screenshot}")

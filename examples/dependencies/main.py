@@ -1,4 +1,5 @@
 """Run offline native checks on the phone and show the result in the sample app."""
+
 import runpy
 import sys
 import traceback
@@ -16,7 +17,7 @@ engine = QQmlApplicationEngine()
 base = Path(__file__).parent
 try:
     runpy.run_path(str(base / "smoke.py"))
-except Exception:
+except Exception:  # noqa: BLE001 - display any import or test failure on the device
     traceback.print_exc()
     message = traceback.format_exc().splitlines()[-1]
 else:

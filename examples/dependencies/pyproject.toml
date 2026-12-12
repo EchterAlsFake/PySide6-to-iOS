@@ -8,7 +8,13 @@ dependencies = [
     "chompjs",
     "cryptography",
     "Pillow",
+    "msgpack",
+    "xxhash",
     "curl-cffi",
     "selectolax",
     "colorama; sys_platform == 'win32'",
 ]
+
+[tool.pyside6-ios.recipes.msgpack]
+c-sources = ["msgpack/_cmsgpack.c"]
+binary = "msgpack/_cmsgpack.cpython-315-iphoneos.so"

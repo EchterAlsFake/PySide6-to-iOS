@@ -128,7 +128,7 @@ python3.13 scripts/check-ios-wheels.py "$MATRIX_ROOT/wheels/ios_arm64" \
 ```
 
 Feed a matching wheel pair to `pyside6-ios-deploy` as described in
-[README.md](README.md#build-the-app--ipa). Target wheels are static deployment
+[the deployment guide](DEPLOYMENT.md#build-the-app--ipa). Target wheels are static deployment
 inputs, not host `pip install` packages. Regenerate the project's extracted
 wheel cache after replacing wheels. Select required modules and QML plugins
 in the generated static registration list.

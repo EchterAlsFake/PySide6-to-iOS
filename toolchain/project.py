@@ -1,4 +1,5 @@
 """Read app settings without importing the user's project."""
+
 import ast
 import re
 import shutil
@@ -10,10 +11,14 @@ from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
 
 from . import kit, stage
-from .native_build import RECIPES
+from .stage import project_recipes, relative
 
-PYTHON = "3.15.2"
-QT = "6.12.0"
+# Use the most recently reviewed kit for new projects.
+PYTHON = max(kit.RUNTIMES, key=lambda v: tuple(map(int, v.split("."))))
+QT = max(
+    (key.split("-")[0] for key in kit.MANIFESTS if key.endswith("-cp315")),
+    key=lambda v: tuple(map(int, v.split("."))),
+)
 HERE = Path(__file__).parent
 STARTER = HERE / "starter" if (HERE / "starter").exists() else HERE.parent / "scripts/examples/hello"
 
@@ -52,38 +57,13 @@ bundle-id = "{bundle_id}"
     if not files:
         print("Your project files are already in place.")
     if not (root / "main.py").exists():
-        print('Set entry in [tool.pyside6-ios] if your app starts somewhere other than main.py.')
+        print("Set entry in [tool.pyside6-ios] if your app starts somewhere other than main.py.")
     print("Next, run pyside6-ios check from the project folder.")
 
 
 def validate_bundle(value):
     if not re.fullmatch(r"[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+", value):
         raise ValueError("Use a bundle ID such as com.example.Hello.")
-
-
-def relative(value):
-    path = Path(value)
-    if path.is_absolute() or ".." in path.parts or any(p.startswith(".") for p in path.parts):
-        raise ValueError(f"Choose a path inside the project for {value!r}.")
-    return path
-
-
-def project_recipes(root, settings):
-    result = {}
-    for key, item in settings.items():
-        name = stage.normalize(key)
-        if name in RECIPES or name in result or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
-            raise ValueError(f"Invalid or duplicate recipe name {name!r}.")
-        script = root / relative(item["script"])
-        module = item.get("module", name.replace("-", "_"))
-        binary = relative(item["binary"])
-        if not script.is_file() or not script.resolve().is_relative_to(root) or not module.isidentifier():
-            raise ValueError(f"Check the Python module and recipe script for {name}.")
-        if binary.suffix != ".so" or len(binary.parts) > 1 and binary.parts[0] != module:
-            raise ValueError(f"Recipe for {name} needs a .so file at the top level or under {module}/.")
-        result[name] = dict(script=script, module=module, source=relative(item.get("source", ".")),
-                            binary=str(binary))
-    return result
 
 
 class Project:
@@ -98,8 +78,9 @@ class Project:
         requirements = list(metadata.get("dependencies", []))
         for group in set(settings.get("extras", [])) | {"gui"}:
             requirements.extend(groups.get(group, []))
-        bindings = [r for r in map(Requirement, requirements)
-                    if stage.normalize(r.name) in ("pyside6", "shiboken6")]
+        bindings = [
+            r for r in map(Requirement, requirements) if stage.normalize(r.name) in ("pyside6", "shiboken6")
+        ]
         if not any(r.name.lower() == "pyside6" for r in bindings):
             raise ValueError(f'Add "PySide6=={QT}" to your project dependencies.')
         if any(QT not in r.specifier or r.url for r in bindings):
@@ -134,9 +115,15 @@ class Project:
                     selected.add(path.relative_to(self.root))
         for item in sorted(selected):
             path = self.root / item
-            if (not path.is_file() or path.resolve() != path or
-                    any(p.startswith(".") or p in {"__pycache__", "dist", "build", "deployment", "venv"}
-                        for p in item.parts) or item.suffix.lower() in {".pem", ".key", ".p12", ".pyc", ".so", ".dylib"}):
+            if (
+                not path.is_file()
+                or path.resolve() != path
+                or any(
+                    p.startswith(".") or p in {"__pycache__", "dist", "build", "deployment", "venv"}
+                    for p in item.parts
+                )
+                or item.suffix.lower() in {".pem", ".key", ".p12", ".pyc", ".so", ".dylib"}
+            ):
                 if item == self.entry:
                     raise ValueError("Use a regular Python file inside your project for entry.")
                 continue
@@ -159,8 +146,11 @@ class Project:
                     if isinstance(node, ast.ImportFrom) and node.module == "PySide6":
                         modules.update(a.name[2:] for a in node.names if a.name.startswith("Qt"))
                     if isinstance(node, (ast.Import, ast.ImportFrom)):
-                        for package in ([node.module or ""] if isinstance(node, ast.ImportFrom)
-                                        else [a.name for a in node.names]):
+                        for package in (
+                            [node.module or ""]
+                            if isinstance(node, ast.ImportFrom)
+                            else [a.name for a in node.names]
+                        ):
                             if package.startswith("PySide6.Qt"):
                                 modules.add(package.split(".")[1][2:])
             if item.suffix == ".qml":
@@ -169,7 +159,8 @@ class Project:
             (destination / "main.py").write_text(
                 "import runpy, sys\nfrom pathlib import Path\n"
                 f"entry = Path(__file__).parent / {str(self.entry)!r}\n"
-                'sys.path.insert(0, str(entry.parent))\nrunpy.run_path(str(entry), run_name="__main__")\n')
+                'sys.path.insert(0, str(entry.parent))\nrunpy.run_path(str(entry), run_name="__main__")\n'
+            )
         selected = self.settings.get("modules", sorted(modules))
         if not selected or not all(re.fullmatch(r"[A-Za-z0-9]+", m) for m in selected):
             raise ValueError('Use Qt module names such as ["Core", "Gui", "Widgets"].')

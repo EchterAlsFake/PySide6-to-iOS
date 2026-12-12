@@ -25,6 +25,34 @@ def normalize(name):
     return re.sub("[-_.]+", "-", name).lower()
 
 
+def relative(value):
+    path = Path(value)
+    if path.is_absolute() or ".." in path.parts or any(p.startswith(".") for p in path.parts):
+        raise ValueError(f"Choose a path inside the project for {value!r}.")
+    return path
+
+
+def project_recipes(root, settings):
+    result = {}
+    for key, item in settings.items():
+        name = normalize(key)
+        if name in RECIPES or name in result or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+            raise ValueError(f"Invalid or duplicate recipe name {name!r}.")
+        script = root / relative(item["script"]) if "script" in item else None
+        files = [relative(f) for f in item.get("c-sources", [])]
+        if bool(script) == bool(files) or any(f.suffix != ".c" for f in files):
+            raise ValueError(f"Choose either a script or a list of .c files in c-sources for {name}.")
+        module = item.get("module", name.replace("-", "_"))
+        binary = relative(item["binary"])
+        if not module.isidentifier() or script and (not script.is_file() or not script.resolve().is_relative_to(root)):
+            raise ValueError(f"Check the Python module and recipe script for {name}.")
+        if binary.suffix != ".so" or len(binary.parts) > 1 and binary.parts[0] != module:
+            raise ValueError(f"Recipe for {name} needs a .so file at the top level or under {module}/.")
+        result[name] = dict(script=script, module=module, source=relative(item.get("source", ".")),
+                            binary=str(binary), files=files)
+    return result
+
+
 def project_inputs(repo):
     config = tomllib.loads((repo / "pyproject.toml").read_text())
     project = config["project"]
@@ -136,9 +164,18 @@ def manifest(vendor, versions):
 
 def stage(project, work, *, smoke_code="", patch=None, kit=None, cache=None,
           target=TARGET, recipes=None, report=None):
+    if recipes is None:
+        settings = tomllib.loads((project / "pyproject.toml").read_text()).get("tool", {}).get("pyside6-ios", {})
+        recipes = project_recipes(project, settings.get("recipes", {}))
     packages = resolve(project, work, target)
+    selection = split(packages, target=target, recipes=recipes, report=report)
+    return install(work, packages, selection, target=target, recipes=recipes, smoke_code=smoke_code,
+                   patch=patch, kit=kit, cache=cache)
+
+
+def install(work, packages, selection, *, target, recipes, smoke_code, kit, cache, patch=None):
     versions = {p["name"]: p["version"] for p in packages}
-    wheels, sources = split(packages, target=target, recipes=recipes, report=report)
+    wheels, sources = selection
     requirements = work / "wheels.txt"
     requirements.write_text("\n".join(wheels) + "\n")
     vendor = work / "vendor"
@@ -154,8 +191,13 @@ def stage(project, work, *, smoke_code="", patch=None, kit=None, cache=None,
     if patch:
         patch(vendor)
     host = work / "host"
-    if smoke_code or {"cryptography", "curl-cffi"} & trees.keys():
+    if smoke_code:
         host = smoke(vendor, work, versions, sources, smoke_code)
+    elif kit and {"cryptography", "curl-cffi"} & trees.keys():
+        # Only the CFFI generator is needed on the build host.
+        build_deps = [f"{n}=={versions[n]}" if n in versions else n for n in ("cffi", "pycparser")]
+        subprocess.run(["uv", "pip", "install", "--no-deps", "--link-mode", "copy", "--target", str(host),
+                        "--python", sys.executable, *build_deps], check=True)
     if kit:
         framework = kit / "runtime/Python.xcframework"
         header = (framework / "ios-arm64/Python.framework/Headers/patchlevel.h").read_text()
