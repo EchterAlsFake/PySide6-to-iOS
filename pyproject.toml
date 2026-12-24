@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pyside6-ios-toolchain"
-version = "0.1.0"
+version = "0.1.1"
 description = "Check Python dependencies, run a PySide6 app in the iOS Simulator and build a re-signable IPA"
 readme = "README.md"
 license = "AGPL-3.0-only"

@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -51,6 +52,30 @@ class ToolchainTests(unittest.TestCase):
         (self.root / ".python-version").write_text("3.16.0")
         with self.assertRaisesRegex(ValueError, "cp316"):
             kit.versions(self.root)
+
+    def test_cli_and_release_inputs_match(self):
+        repo = Path(__file__).resolve().parents[1]
+        pins = json.loads((repo / "scripts/versions.json").read_text())
+        python, qt, tag, abi = kit.versions(repo / "examples/dependencies")
+        self.assertEqual(python, pins["python_release"])
+        self.assertEqual(qt, pins["qt"])
+        self.assertEqual(abi, "cp" + pins["python_abi"].replace(".", ""))
+        self.assertEqual(kit.RUNTIMES[python], pins["python_xcframework_sha256"])
+        self.assertRegex(kit.MANIFESTS[tag], r"^[0-9a-f]{64}$")
+        self.assertIn(f"/{python}/python-{python}-iOS-XCframework.tar.gz", pins["python_xcframework_url"])
+        self.assertIn(f"shiboken6_generator-{qt}-", pins["host_generator_url"])
+
+    def test_embedded_runtime_pin_is_checked_independently_of_app_requirements(self):
+        (self.root / "pyproject.toml").write_text('[project]\ndependencies = ["PySide6"]\n')
+        (self.root / ".python-version").write_text("3.14.0")
+        pin = self.root / "ios-python-version"
+        pin.write_text(sys.version.split()[0])
+        with self.assertRaisesRegex(ValueError, "3.14.0"):
+            stage.resolve(self.root, self.root)
+        self.assertEqual(stage.resolve(self.root, self.root, version_file=pin), [])
+        pin.write_text("3.15.1")
+        with self.assertRaisesRegex(ValueError, "3.15.1"):
+            stage.resolve(self.root, self.root, version_file=pin)
 
     def test_rejects_changed_archive(self):
         archive = self.root / "code.tar.gz"

@@ -14,8 +14,8 @@ else:
 
 # Trust anchors for executable build inputs. Never silently fall back to
 # another Python release, simulator wheel or unverified deployment helper.
-RUNTIMES = {"3.15.2": "0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62"}
-MANIFESTS = {"6.12.0-ios15-cp315": "6b8d8de1e6bd31b2c6e7b8d458eae9c6b4032a58a668f7d12cfb4eed64ca3c56"}
+RUNTIMES = {"3.15.3": "0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e"}
+MANIFESTS = {"6.12.1-ios15-cp315": "22fe2fcc55351c885d0584df6bc7272d900716ad74d29b80297469c094099703"}
 
 
 def versions(repo, qt=None):

@@ -116,8 +116,9 @@ def project_inputs(repo):
     return result
 
 
-def resolve(repo, work, target=TARGET):
-    version = (repo / ".python-version").read_text().strip()
+def resolve(repo, work, target=TARGET, *, version_file=None):
+    # Embedded builds can keep a separate iOS runtime pin and share app requirements.
+    version = (version_file or repo / ".python-version").read_text().strip()
     if tuple(map(int, version.split("."))) != sys.version_info[:3]:
         raise ValueError(f"Run iOS staging with the project Python {version}")
     if sys.version_info[:2] != (3, 15):
@@ -239,11 +240,11 @@ def manifest(vendor, versions):
 
 
 def stage(project, work, *, smoke_code="", patch=None, kit=None, cache=None,
-          target=TARGET, recipes=None, report=None):
+          target=TARGET, recipes=None, report=None, version_file=None):
     if recipes is None:
         settings = tomllib.loads((project / "pyproject.toml").read_text()).get("tool", {}).get("pyside6-ios", {})
         recipes = project_recipes(project, settings.get("recipes", {}))
-    packages = resolve(project, work, target)
+    packages = resolve(project, work, target, version_file=version_file)
     selection = split(packages, target=target, recipes=recipes, report=report)
     return install(work, packages, selection, target=target, recipes=recipes, smoke_code=smoke_code,
                    patch=patch, kit=kit, cache=cache)

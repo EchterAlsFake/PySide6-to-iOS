@@ -1,7 +1,7 @@
 # Python dependencies for iOS
 
 Start with the [CLI setup](README.md#get-started). You can check packages from Linux,
-Windows or macOS. This project uses Python 3.15.2 and PySide6 6.12.0 for both the
+Windows or macOS. This project uses Python 3.15.3 and PySide6 6.12.1 for both the
 iPhone and the ARM64 simulator. Each target needs its own native binaries.
 
 ## Check your dependencies
@@ -31,7 +31,7 @@ exclude = ["desktop-only-package"]
 List PySide6 in the main dependencies or the GUI group. If the main dependencies
 omit PySide6 and the `gui` group supplies it, the tool selects that entire group.
 The kit provides PySide6, its Essentials and Addons distributions, and Shiboken.
-Their version constraints must allow 6.12.0. Use platform markers for desktop-only
+Their version constraints must allow 6.12.1. Use platform markers for desktop-only
 requirements where possible. Exclusions affect direct requirements only.
 
 Each check asks uv for the latest versions your constraints allow. The CLI
@@ -54,7 +54,7 @@ and loads pictures from `images/`, adapt this example in `pyproject.toml`.
 [project]
 name = "PhotoNotes"
 version = "1.0.0"
-dependencies = ["PySide6==6.12.0", "Pillow", "requests"]
+dependencies = ["PySide6==6.12.1", "Pillow", "requests"]
 
 [tool.pyside6-ios]
 bundle-id = "com.example.photonotes"
@@ -75,7 +75,7 @@ binaries to check in Simulator or on a phone.
 
 The CLI checks direct imports in the entry file against the staged files.
 Dynamic imports, optional code paths and access to platform services still
-need runtime testing. For Python 3.15.2 and PySide6 6.12.0 the generated
+need runtime testing. For Python 3.15.3 and PySide6 6.12.1 the generated
 launcher uses [Python's import filter](https://docs.python.org/3.15/library/sys.html#sys.set_lazy_imports_filter)
 to load lazy `from` imports eagerly. This avoids unresolved Python proxies
 after PySide6 installs its import hook. Plain lazy imports remain available.
@@ -172,7 +172,7 @@ native library builds and multi-extension packages in dedicated recipes.
 
 ## Stage for Xcode
 
-For a manual Xcode build, run these commands from the repository root on a Mac with Xcode, Rust via rustup, uv and Python 3.15.2.
+For a manual Xcode build, run these commands from the repository root on a Mac with Xcode, Rust via rustup, uv and Python 3.15.3.
 
 ```sh
 export DEVELOPER_DIR="$(xcode-select -p)"
@@ -222,14 +222,14 @@ are for contributors working on the build tools. The
 Run the unit tests from the repository root. They don't need Xcode.
 
 ```sh
-uv run --no-project --python 3.15.2 --with packaging python -m unittest discover -s tests
+uv run --no-project --python 3.15.3 --with packaging python -m unittest discover -s tests
 ```
 
 To test the checked-out CLI with the [native dependency example](examples/dependencies/),
 run the following command. It downloads packages and runs the example's offline checks.
 
 ```sh
-uv run --no-project --python 3.15.2 --with packaging python -m toolchain.cli check examples/dependencies --smoke examples/dependencies/smoke.py
+uv run --no-project --python 3.15.3 --with packaging python -m toolchain.cli check examples/dependencies --smoke examples/dependencies/smoke.py
 ```
 
 ### Test the example on an iPhone

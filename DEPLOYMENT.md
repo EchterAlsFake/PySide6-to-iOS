@@ -6,8 +6,8 @@ Use this page when you want to inspect or customize the generated Xcode project.
 
 Qt's `pyside6-ios-deploy` generates an Xcode project. Xcode then compiles a
 launcher, links Qt and bundles your Python code. The example uses the
-[Qt Quick counter](scripts/examples/hello/) with PySide6 6.12.0 and Python
-3.15.2. The original [iPhone 7 tests](CURRENT_BUILD_NOTES.md) used Python
+[Qt Quick counter](scripts/examples/hello/) with PySide6 6.12.1 and Python
+3.15.3. The original [iPhone 7 tests](CURRENT_BUILD_NOTES.md) used Python
 3.15.0rc2. See [test results by version](MATRIX_RELEASE_RESULTS.md).
 
 This unofficial guide was written with AI assistance. For platform details,
@@ -24,7 +24,7 @@ The original build used Xcode 26.3 with the 26.2 SDKs. Allow several tens of
 GB for Xcode, simulator data and intermediate files.
 
 Install the tools with [Homebrew](https://brew.sh/). Python 3.13 runs the
-deployment scripts on the Mac. The app embeds its own copy of Python 3.15.2.
+deployment scripts on the Mac. The app embeds its own copy of Python 3.15.3.
 
 ```bash
 brew install cmake ninja git python@3.13 pkgconf autoconf automake libtool gh gnupg zstd
@@ -66,12 +66,12 @@ mkdir -p "$WORK_ROOT/wheels/$TARGET"
 
 ### Project wheels for iOS 15 and later
 
-The [experimental iOS 15 release](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315)
+The [experimental iOS 15 release](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.1-ios15-cp315)
 includes matching PySide6 and Shiboken wheels for all three targets. Sign in
 with `gh auth login`, then download and check the pair for your target.
 
 ```bash
-gh release download 6.12.0-ios15-cp315 --repo EchterAlsFake/PySide6-to-iOS \
+gh release download 6.12.1-ios15-cp315 --repo EchterAlsFake/PySide6-to-iOS \
     --dir "$WORK_ROOT/wheels/$TARGET" \
     --pattern "*-$TARGET.whl" --pattern SHA256SUMS --pattern SHA256SUMS.asc
 python3.13 scripts/verify-release-assets.py "$WORK_ROOT/wheels/$TARGET" --target "$TARGET"
@@ -94,7 +94,7 @@ Download the iOS wheels as files. The next step installs the host tools separate
     set -e
     cd "$WORK_ROOT/wheels/$TARGET"
     for package in pyside6 shiboken6; do
-        wheel="$package-6.12.0-6.12.0-cp315-cp315-$TARGET.whl"
+        wheel="$package-6.12.1-6.12.1-cp315-cp315-$TARGET.whl"
         url="https://download.qt.io/official_releases/QtForPython/$package/$wheel"
         curl -fL --retry 3 "$url" -o "$wheel"
         curl -fL --retry 3 "$url.sha256" -o "$wheel.sha256"
@@ -107,16 +107,16 @@ Download the iOS wheels as files. The next step installs the host tools separate
 ## Prepare Python and the deployment tools
 
 From the repository root, [prepare the embedded Python runtime](RUNTIME_BUILD.md#prepare-and-audit-pythonxcframework).
-The script downloads Python 3.15.2 and checks the archive against the project's
+The script downloads Python 3.15.3 and checks the archive against the project's
 pinned checksum. Install Qt's deployment tools in a separate environment.
 
 ```bash
-export PYTHON_XCFRAMEWORK="$WORK_ROOT/python/3.15.2/Python.xcframework"
+export PYTHON_XCFRAMEWORK="$WORK_ROOT/python/3.15.3/Python.xcframework"
 bash scripts/build-ios-runtime.sh
 bash scripts/check-ios-runtime.sh "$PYTHON_XCFRAMEWORK" "$TARGET"
 python3.13 -m venv "$WORK_ROOT/venvs/deploy"
 source "$WORK_ROOT/venvs/deploy/bin/activate"
-python -m pip install 'PySide6-Essentials==6.12.0'
+python -m pip install 'PySide6-Essentials==6.12.1'
 requirements=$(python -c 'import pathlib,PySide6; print(pathlib.Path(PySide6.__file__).parent / "scripts/requirements-ios.txt")')
 python -m pip install -r "$requirements"
 pyside6-ios-deploy --help
@@ -131,7 +131,7 @@ If your app uses UiTools or Remote Objects, apply the
 
 Copy the counter into a separate folder for your destination. Choose a unique
 bundle ID if you plan to install it. The explicit `--xcframework-path` keeps
-the app on Python 3.15.2. Without it, Qt's 6.12.0 deployment tool downloads an
+the app on Python 3.15.3. Without it, Qt's 6.12.1 deployment tool downloads an
 older release candidate.
 
 ```bash
@@ -141,8 +141,8 @@ cd "$WORK_ROOT/apps/hello-$TARGET"
 pyside6-ios-deploy main.py --init --name HelloIOS \
     --xcframework-path "$PYTHON_XCFRAMEWORK" \
     --bundle-id com.example.HelloIOS \
-    --wheel-pyside "$WORK_ROOT/wheels/$TARGET/pyside6-6.12.0-6.12.0-cp315-cp315-$TARGET.whl" \
-    --wheel-shiboken "$WORK_ROOT/wheels/$TARGET/shiboken6-6.12.0-6.12.0-cp315-cp315-$TARGET.whl"
+    --wheel-pyside "$WORK_ROOT/wheels/$TARGET/pyside6-6.12.1-6.12.1-cp315-cp315-$TARGET.whl" \
+    --wheel-shiboken "$WORK_ROOT/wheels/$TARGET/shiboken6-6.12.1-6.12.1-cp315-cp315-$TARGET.whl"
 ```
 
 Open `pysidedeploy.spec` and check the `[ios]` settings.

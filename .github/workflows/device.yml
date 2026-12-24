@@ -24,7 +24,7 @@ jobs:
         with:
           python-version-file: examples/dependencies/.python-version
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
-      - run: uv run --no-project --python 3.15.2 --with packaging python -m unittest discover -s tests
+      - run: uv run --no-project --python 3.15.3 --with packaging python -m unittest discover -s tests
       - run: python toolchain/stage.py --check --project examples/dependencies --smoke examples/dependencies/smoke.py
       - run: python scripts/check-toolchain-updates.py
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -64,9 +64,10 @@ jobs:
         run: |
           export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
           root="$RUNNER_TEMP/matrix"
-          python scripts/prepare-release-matrix.py --work-root "$root"
+          command -v 7zz || command -v 7z || brew install sevenzip
+          python scripts/prepare-release-matrix.py --work-root "$root" --binary-host
           version=$(python -c 'import json; print(json.load(open("scripts/versions.json"))["python_release"])')
-          python scripts/build-release-matrix.py --work-root "$root" --targets ios_arm64 \
+          python scripts/build-release-matrix.py --work-root "$root" --binary-host --targets ios_arm64 \
             --python-xcframework "$root/python/$version/Python.xcframework" --jobs 4 --binding-jobs 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()

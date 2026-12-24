@@ -1,6 +1,28 @@
 # What has been tested
 
-## Current CLI with Python 3.15.2 and PySide6 6.12.0
+## Python 3.15.3 and PySide6 6.12.1
+
+The [December 24 builds](https://github.com/EchterAlsFake/PySide6-to-iOS/actions/runs/51569676879)
+compiled Qt and PySide6 from source with Xcode 26.3 on Apple Silicon. All three
+wheel pairs passed the architecture, platform, integrity and iOS 15 deployment
+checks. See the [build inventory and runtime report](scripts/matrix-validation.json).
+
+On an iPhone 16 Pro simulator running iOS 18.5, the
+[full import test](https://github.com/EchterAlsFake/PySide6-to-iOS/actions/runs/51586251604)
+opened a [visible window](assets/readme/matrix-6.12.1.png) and imported all 52 Qt bindings, QtQmlFeatures and QtAsyncio.
+The app reported Python 3.15.3 and version 6.12.1 for both Qt and PySide6.
+This checks imports and window creation. Individual module features still need
+app-specific tests.
+
+The [CLI example builds](https://github.com/EchterAlsFake/PySide6-to-iOS/actions/runs/51588765121)
+also launched the Qt Quick counter with Pillow and humanize in Simulator and
+built a re-signable ARM64 IPA for the native dependency example.
+
+The minimum deployment target remains iOS 15. The Intel simulator and a
+physical iPhone have not run this version. The phone results below apply to
+earlier builds.
+
+## Python 3.15.2 and PySide6 6.12.0
 
 The [GitHub workflow](.github/workflows/ios.yml) ran on Apple Silicon
 macOS runners. The CLI used the Qt wheels from the release below with
@@ -58,6 +80,6 @@ Support for iOS 15 is experimental.
 
 The release includes signed checksums, source archives, build reports and
 the device test IPA. The packaging report predates the successful phone test.
-See the [validation data](scripts/matrix-validation.json), the
+See the [validation data](https://github.com/EchterAlsFake/PySide6-to-iOS/blob/3f820ac88a96eadffca39533b66a189ef767150d/scripts/matrix-validation.json), the
 [original phone tests](CURRENT_BUILD_NOTES.md) and the
 [build and deployment patches](RELEASE_MATRIX.md) for UiTools and Remote Objects.

@@ -38,7 +38,7 @@ jobs:
         run: |
           tool='git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master'
           if [[ "$GITHUB_REPOSITORY" == "EchterAlsFake/PySide6-to-iOS" ]]; then tool=.; fi
-          uv tool install --python 3.15.2 "$tool"
+          uv tool install --python 3.15.3 "$tool"
           pyside6-ios doctor
       - name: Build and verify the IPA
         env:
@@ -98,18 +98,18 @@ jobs:
       - name: Prepare the toolchain's own Pillow test
         if: github.repository == 'EchterAlsFake/PySide6-to-iOS'
         run: |
-          uv tool install --python 3.15.2 .
+          uv tool install --python 3.15.3 .
           pyside6-ios init Hello
           cp tests/simulator_probe.py Hello/
           cd Hello
-          sed -i '' 's/"PySide6==6.12.0"/"PySide6==6.12.0", "Pillow", "humanize"/' pyproject.toml
+          sed -i '' 's/"PySide6==6.12.1"/"PySide6==6.12.1", "Pillow", "humanize"/' pyproject.toml
           sed -i '' '/raise SystemExit(app.exec())/i\
           import runpy\
           runpy.run_path(str(Path(__file__).with_name("simulator_probe.py")))
           ' main.py
       - name: Install pyside6-ios
         if: github.repository != 'EchterAlsFake/PySide6-to-iOS'
-        run: uv tool install --python 3.15.2 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master
+        run: uv tool install --python 3.15.3 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master
       - name: Launch the app in Simulator
         working-directory: ${{ env.PROJECT }}
         env:

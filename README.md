@@ -6,11 +6,13 @@ Build a **PySide6** app for iPhone from Linux, Windows or macOS. GitHub Actions 
 
 ## Get started
 
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads) installed, run this once.
+With an up-to-date [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/downloads) installed, run this once.
 
 ```sh
-uv tool install --python 3.15.2 git+https://github.com/EchterAlsFake/PySide6-to-iOS.git@master
+uv tool install --python 3.15.3 pyside6-ios-toolchain==0.1.1
 ```
+
+Upgrading from 0.1.0? Add `--force` to the install command, set your app's `.python-version` to `3.15.3` and update pinned PySide6 and Shiboken requirements to `6.12.1`.
 
 If your terminal can't find `pyside6-ios`, run `uv tool update-shell` and reopen the terminal.
 
@@ -103,7 +105,9 @@ On an Apple Silicon Mac, open Xcode once to finish setup. For an interactive pre
 
 ## Troubleshooting
 
-The CLI uses **Python 3.15.2** and **PySide6 6.12.0**. Check `.python-version` and `pyproject.toml` if your versions differ. The minimum target is iOS 15, with [experimental support for older devices](MATRIX_RELEASE_RESULTS.md).
+If uv cannot find Python 3.15.3, update uv and retry the install.
+
+The CLI uses **Python 3.15.3** and **PySide6 6.12.1**. Check `.python-version` and `pyproject.toml` if your versions differ. The minimum target is iOS 15, with [experimental support for older devices](MATRIX_RELEASE_RESULTS.md).
 
 - **Missing import** — Check your dependencies and the files you include. For example, `from PIL import Image` needs Pillow.
 - **No wheel or recipe** — A native extension needs a build for your target. Check [supported packages](TOOLCHAIN.md#check-your-dependencies) or [add a recipe](TOOLCHAIN.md#add-a-project-recipe).

@@ -166,8 +166,8 @@ class CommandTests(unittest.TestCase):
         (other / "app.py").write_text("import requests")
         requirements = other / "requirements.txt"
         requirements.write_text(
-            "# desktop freeze\nPySide6==6.12.0\nPySide6_Addons==6.12.0\n"
-            "PySide6_Essentials==6.12.0\nshiboken6==6.12.0\n"
+            "# desktop freeze\nPySide6==6.12.1\nPySide6_Addons==6.12.1\n"
+            "PySide6_Essentials==6.12.1\nshiboken6==6.12.1\n"
             "requests>=2  # needed\nPillow; sys_platform == 'ios'\n"
         )
         self.assertIn("Imported requirements.txt once", self.run_cli("init", other))
