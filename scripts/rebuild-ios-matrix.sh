@@ -13,10 +13,11 @@ ensure_source pyside-setup https://code.qt.io/pyside/pyside-setup.git
 mkdir -p "$WORK_ROOT/downloads" "$WORK_ROOT/logs"
 if [ ! -x "$HOST_VENV/bin/python" ]; then
     "$PYTHON_HOST_BIN" -m venv "$HOST_VENV"
-    "$HOST_VENV/bin/python" -m pip install 'PySide6-Essentials==6.12.0' certifi ninja jinja2
-    wheel="$WORK_ROOT/downloads/shiboken6_generator-6.12.0-cp310-abi3-macosx_14_0_universal2.whl"
-    curl -fL --retry 3 "https://download.qt.io/official_releases/QtForPython/shiboken6_generator/$(basename "$wheel")" -o "$wheel"
-    echo "d93fb47e8f071855f9b92edea24c331d88461c5b94c0ef656eb5efe157bf0abf  $wheel" | shasum -a 256 -c -
+    "$HOST_VENV/bin/python" -m pip install "PySide6-Essentials==$QT_VERSION" certifi ninja jinja2
+    generator_url=$(version_field host_generator_url)
+    wheel="$WORK_ROOT/downloads/${generator_url##*/}"
+    curl -fL --retry 3 "$generator_url" -o "$wheel"
+    echo "$(version_field host_generator_sha256)  $wheel" | shasum -a 256 -c -
     "$HOST_VENV/bin/python" -m pip install "$wheel"
 fi
 if [ ! -x "$BUILD_VENV/bin/python" ]; then

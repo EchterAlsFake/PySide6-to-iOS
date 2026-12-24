@@ -1,4 +1,4 @@
-"""Apply the pinned static UiTools/Remote Objects fix to host PySide6 6.12.0.
+"""Apply the pinned static UiTools/Remote Objects fix to host PySide6 6.12.1.
 
 Use --python to select the deployment virtualenv. This changes only its iOS
 Xcode-project generator. The full-matrix wheels supply the required archives.

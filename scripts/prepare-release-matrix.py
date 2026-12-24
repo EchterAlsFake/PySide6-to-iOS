@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -22,7 +23,7 @@ def run(*command):
 def fetch(url, digest, destination):
     if not destination.exists():
         partial = destination.with_suffix(destination.suffix + ".part")
-        run("curl", "-fL", "--retry", "3", url, "-o", partial)
+        run("curl", "-fsSL", "--retry", "4", "--connect-timeout", "30", url, "-o", partial)
         partial.replace(destination)
     with destination.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -33,6 +34,7 @@ def fetch(url, digest, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work-root", type=Path, required=True)
+    parser.add_argument("--binary-host", action="store_true", help="Use pinned Qt macOS tools and build GN locally")
     args = parser.parse_args()
     if sys.platform != "darwin" or os.geteuid() == 0:
         raise SystemExit("Run as your normal macOS login user, not root.")
@@ -43,9 +45,29 @@ def main():
     downloads = root / "downloads"
     downloads.mkdir(parents=True, exist_ok=True)
     run("xcrun", "--sdk", "iphoneos", "--show-sdk-path")
+    host = root / "qt" / manifest["qt"] / "macos"
+    selection = root / "binary-host.json"
+    if host.exists() and args.binary_host != selection.exists():
+        raise SystemExit("Use a fresh work root to change the host tool selection.")
+    if args.binary_host:
+        installer = shutil.which("7zz") or shutil.which("7z")
+        if not installer:
+            raise SystemExit("Install 7-Zip to use --binary-host.")
+        inputs = json.loads(Path(__file__).with_name("host-inputs.json").read_text())
+        if selection.exists() and json.loads(selection.read_text()) != inputs:
+            raise SystemExit("Host tool inputs changed. Use a fresh work root.")
+        selection.write_text(json.dumps(inputs, indent=2) + "\n")
+        for module, data in inputs.items():
+            package = downloads / (module + ".7z")
+            fetch(data["url"], data["sha256"], package)
+            run(installer, "x", "-aoa", "-bso0", f"-o{host}", package)
+        if not (host / "bin/moc").is_file() and not (host / "libexec/moc").is_file():
+            raise SystemExit(f"Qt host tools missing from {host}")
+        (host / "bin/qt.conf").write_text("[Paths]\nPrefix=..\n")
     for info in manifest["full_matrix_sources"].values():
         archive = downloads / (info["directory"] + ".tar.xz")
         fetch(info["url"], info["sha256"], archive)
+        print(f"Verified {archive.name}", flush=True)
         source = root / info["directory"]
         marker = root / (info["directory"] + ".extracted")
         if not marker.exists():

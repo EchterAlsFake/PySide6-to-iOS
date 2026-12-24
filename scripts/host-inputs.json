@@ -1,0 +1,50 @@
+{
+  "qtbase": {
+    "sha256": "e62976c77ce878b1aa04eac204a5e77eafe08cba7aae7fbf545f00b7df12978c",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.clang_64/6.12.1-0-202611180803qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtcanvaspainter": {
+    "sha256": "565b461071eb32df77e84f3f247300c0f04f56d9548506d9c8cf2fcc6e352a30",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtcanvaspainter.clang_64/6.12.1-0-202611180803qtcanvaspainter-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtdeclarative": {
+    "sha256": "08f53c1a370e2f86f9bc5f7c6b4987b385069f1573fc20555208b54040415106",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.clang_64/6.12.1-0-202611180803qtdeclarative-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtlanguageserver": {
+    "sha256": "35e2d67b750c950f4ba328b78ccea92f75953c3f78dbe9427410483a4a06c15e",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtlanguageserver.clang_64/6.12.1-0-202611180803qtlanguageserver-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtlottie": {
+    "sha256": "186555430b2977740d956e2817ff10d2f05350d13b1c4176c33dc1666d7b31b2",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtlottie.clang_64/6.12.1-0-202611180803qtlottie-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtquick3d": {
+    "sha256": "1ecdab40fad6bcd02d69f10c9c388d224350f11da6bb779a36fb5aa73d104a8c",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtquick3d.clang_64/6.12.1-0-202611180803qtquick3d-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtquicktimeline": {
+    "sha256": "b94d5107c66df911e84a75027ded77eb88cd218031fc77da15f49dfe007fdeaf",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtquicktimeline.clang_64/6.12.1-0-202611180803qtquicktimeline-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtremoteobjects": {
+    "sha256": "c2fa7dd5fd8778af4093b8fc57ca9c7c34d374ef20076784dc6593b69d89db04",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtremoteobjects.clang_64/6.12.1-0-202611180803qtremoteobjects-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtscxml": {
+    "sha256": "605cb4c7d32ead56bd5c7c40c71febb3901ef605dce4dc7aac385f51fa86effe",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtscxml.clang_64/6.12.1-0-202611180803qtscxml-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtshadertools": {
+    "sha256": "d60e2e4791fdbaba2a0484c946e4ac8645caec71182252739f93b064ad1ede54",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.addons.qtshadertools.clang_64/6.12.1-0-202611180803qtshadertools-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qtsvg": {
+    "sha256": "ea786535052c13deea2a54124572df363a5c29d4de0908995f13ce2130df3860",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.clang_64/6.12.1-0-202611180803qtsvg-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  },
+  "qttools": {
+    "sha256": "779177796274ab02f296dfed1b79bb1cb78ef6e678ba156c04b6bf48673f4bec",
+    "url": "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6121/qt6_6121/qt.qt6.6121.clang_64/6.12.1-0-202611180803qttools-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z"
+  }
+}

@@ -171,6 +171,6 @@ The generic IPA helper fills in Qt's missing scene delegate even when the
 generated plist already has a scene manifest. Document sharing can be
 enabled to retrieve the smoke application's JSON report and log.
 
-See the [build instructions](RELEASE_MATRIX.md), [final validation data](scripts/matrix-validation.json)
+See the [build instructions](RELEASE_MATRIX.md), [final validation data](https://github.com/EchterAlsFake/PySide6-to-iOS/blob/3f820ac88a96eadffca39533b66a189ef767150d/scripts/matrix-validation.json)
 and [release files](https://github.com/EchterAlsFake/PySide6-to-iOS/releases/tag/6.12.0-ios15-cp315)
 for the source archives, checksums and test IPA.

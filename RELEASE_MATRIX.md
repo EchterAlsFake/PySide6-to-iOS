@@ -5,14 +5,10 @@ Use this guide if you need to rebuild Qt itself. The scripts build host
 tools, three static Qt kits and matching PySide6 and Shiboken wheels.
 For a smaller Qt Quick build, see the [minimal guide](SOURCE_BUILD_6.12.md).
 
-The [current inputs](scripts/versions.json) specify Qt and PySide6 6.12.0
-and CPython 3.15.2. The [published release and device tests](MATRIX_RELEASE_RESULTS.md)
-used Python 3.15.0rc2. Both builds use upstream Python and host Shiboken
-generator binaries.
-
-The published host tools target Intel macOS 15 and later. The ARM64
-simulator kit contains target libraries only. Apple Silicon needs matching
-host tools. Running the Intel host tools under Rosetta remains untested.
+The [current inputs](scripts/versions.json) specify Qt and PySide6 6.12.1
+and CPython 3.15.3. See the [test results by version](MATRIX_RELEASE_RESULTS.md)
+for coverage on simulators and physical phones. Each target uses the upstream
+Python XCFramework and macOS Shiboken generator.
 
 | Wheel platform | CPU | Destination | Deployment minimum |
 | --- | --- | --- | --- |
@@ -26,23 +22,26 @@ for the Apple Silicon simulator but can't launch it.
 
 ## Build from a fresh work directory
 
-These steps cover the Intel build. The [device workflow](.github/workflows/device.yml)
-also has an option to rebuild Qt on Apple Silicon. A full rebuild on that
-host still needs verification.
+The [device workflow](.github/workflows/device.yml) can rebuild the iPhone
+wheels on Apple Silicon. To build all three targets locally, use a Mac with
+Xcode 26.3, SDK 26.2, Python 3.13, CMake, Ninja, Git, curl and 7-Zip.
+Packaging also uses `zstd`. The download and signature examples use GitHub CLI
+and GPG. Allow several tens of GB of free space. The driver deletes each
+module's object files after installation to limit disk usage.
 
-Use an Intel Mac with Xcode 26.3, SDK 26.2, Python 3.13, CMake, Ninja, Git
-and curl. Packaging also uses `zstd`. The download and signature examples
-use GitHub CLI and GPG. Allow several tens of GB of free space. The driver
-deletes each module's object files after installation to limit disk usage.
+Use `--binary-host` on both commands to install the [pinned Qt macOS tools](scripts/host-inputs.json)
+and compile GN locally. Leave it off both commands to build the host tools from
+source. In both cases the iOS libraries and Python bindings are built from source.
+Use a fresh work directory if you switch between the two modes.
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 export MATRIX_ROOT="$PWD/work-ios15-full"
-python3.13 scripts/prepare-release-matrix.py --work-root "$MATRIX_ROOT"
+python3.13 scripts/prepare-release-matrix.py --binary-host --work-root "$MATRIX_ROOT"
 python3.13 scripts/build-release-matrix.py \
-    --work-root "$MATRIX_ROOT" \
-    --python-xcframework "$MATRIX_ROOT/python/3.15.2/Python.xcframework" \
-    --jobs 12 --binding-jobs 6
+    --binary-host --work-root "$MATRIX_ROOT" \
+    --python-xcframework "$MATRIX_ROOT/python/3.15.3/Python.xcframework" \
+    --jobs 4 --binding-jobs 3
 ```
 
 Run as your normal macOS login user. The preparation step verifies source
@@ -58,8 +57,7 @@ If a stage fails, rerun the command in the same directory. The script
 tracks completed stages in `matrix-state.json`. Start each release in a new
 directory. `--targets` can select fewer targets for development, and
 `--keep-build-trees` retains intermediates at a substantial disk cost.
-The recorded run used 12 Qt compile jobs and six binding compile jobs on
-16 logical CPUs. Lower `--jobs` on smaller hosts. Use `--binding-jobs` to
+Adjust `--jobs` to fit the build host. Use `--binding-jobs` to
 limit memory use when compiling generated wrappers.
 
 ## Module scope
@@ -109,7 +107,7 @@ in the manifest. A patch conflict stops the build.
 ## Audit and use the output
 
 Wheels are written to `wheels/<target>/`. Installed Qt kits are under
-`qt/6.12.0/{macos,ios_device,ios_simulator_arm64,ios_simulator_x86_64}`.
+`qt/6.12.1/{macos,ios_device,ios_simulator_arm64,ios_simulator_x86_64}`.
 Build logs and CMake feature reports are retained in `logs/` and `reports/`.
 
 Every wheel pair must pass the ZIP CRC, internal tag, CPU, Mach-O platform
@@ -179,16 +177,18 @@ The assembler archives the source from that Git commit.
 ```bash
 python3.13 scripts/assemble-matrix-release.py \
     --work-root "$MATRIX_ROOT" \
-    --python-archive "$MATRIX_ROOT/downloads/python-3.15.2-iOS-XCframework.tar.gz" \
+    --python-archive "$MATRIX_ROOT/downloads/python-3.15.3-iOS-XCframework.tar.gz" \
     --output "$MATRIX_ROOT/release"
 python3.13 scripts/verify-release-assets.py "$MATRIX_ROOT/release" --all
 gpg --armor --detach-sign "$MATRIX_ROOT/release/SHA256SUMS"
 ```
 
-The assembler requires a completed three-target build. It includes six wheels,
-three static Qt SDKs, the Intel host kit, the pinned Python runtime, Qt/PDF and
+The assembler requires a completed three-target build in one work directory.
+It includes six wheels, three static Qt SDKs, the pinned Python runtime, Qt/PDF and
 PySide source archives, this guide's scripts/patches, and compressed build
-evidence. A packaged matrix-test IPA is included when present. Each GitHub
+evidence. Source-built macOS host tools are included. When using `--binary-host`,
+download the host tools separately with the preparation command above.
+A packaged matrix-test IPA is included when present. Each GitHub
 asset must be below 2 GiB. `release-manifest.json` records build inventories,
 application checks and source hashes. `SHA256SUMS` covers the assets.
 The PySide source archive is the pinned upstream tree, with changes supplied

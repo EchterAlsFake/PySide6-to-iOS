@@ -6,7 +6,7 @@ To build all supported modules for devices and simulators, follow the
 
 This page covers the smaller Qt Quick build from the [iPhone 7 experiment](CURRENT_BUILD_NOTES.md).
 The original build used Python 3.15.0rc2 on an Intel Mac. The scripts now
-prepare Python 3.15.2. Keep the upstream iOS 18 build and the experimental
+prepare Python 3.15.3. Keep the upstream iOS 18 build and the experimental
 iOS 15 build in separate directories.
 
 ## Original test environment
@@ -33,9 +33,9 @@ The maintained scripts pin the source revisions and archive hashes in
 | qt5compat | `9c2a1b4c8298c750f8632e2fd19f7a1a539c5f09` |
 | pyside-setup | `f50facb83fc3dc5f3240c854668c7a6dd93871b2` |
 
-## Fetch and verify Qt 6.12.0
+## Fetch and verify Qt 6.12.1
 
-The helpers shallow-clone upstream `v6.12.0` module repositories and verify
+The helpers shallow-clone upstream `v6.12.1` module repositories and verify
 the checked-out commit against the manifest. If an existing checkout uses a different revision,
 the script stops and leaves your changes intact. No personal machine paths or
 root access are required.
@@ -52,14 +52,14 @@ xcrun --sdk iphoneos --show-sdk-path
 The scripts create the directory layout expected by Qt's iOS tools.
 
 ```text
-work/qt/6.12.0/macos/                 host tools
-work/qt/6.12.0/ios_device/            ARM64 device kit
-work/qt/6.12.0/ios_simulator_arm64/   Apple Silicon simulator kit
-work/qt/6.12.0/ios_simulator_x86_64/  Intel simulator kit
+work/qt/6.12.1/macos/                 host tools
+work/qt/6.12.1/ios_device/            ARM64 device kit
+work/qt/6.12.1/ios_simulator_arm64/   Apple Silicon simulator kit
+work/qt/6.12.1/ios_simulator_x86_64/  Intel simulator kit
 ```
 
 When using `tools/cross_compile_ios/main.py`, set `--qt-install-path` to
-the parent of these directories, `work/qt/6.12.0`.
+the parent of these directories, `work/qt/6.12.1`.
 
 ## Build the host Qt tools
 

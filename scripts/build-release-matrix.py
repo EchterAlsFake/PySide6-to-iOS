@@ -115,6 +115,7 @@ def main():
                         help="Limit memory-heavy generated binding compilation separately.")
     parser.add_argument("--targets", nargs="+", choices=TARGETS, default=list(TARGETS))
     parser.add_argument("--keep-build-trees", action="store_true")
+    parser.add_argument("--binary-host", action="store_true", help="Use the macOS host tools installed by prepare-release-matrix.py")
     args = parser.parse_args()
     if sys.platform != "darwin" or os.geteuid() == 0:
         raise SystemExit("Run as the normal macOS login user, not root.")
@@ -129,6 +130,8 @@ def main():
     pdf = root / versions["full_matrix_sources"]["qt_pdf"]["directory"]
     pyside = root / "pyside-setup"
     host = root / "qt" / versions["qt"] / "macos"
+    if (root / "binary-host.json").exists() != args.binary_host:
+        raise SystemExit("Use the same --binary-host setting for preparation and compilation.")
     python = root / "venvs/build/bin/python"
     framework = args.python_xcframework.resolve()
     revisions = versions["source_revisions"]
@@ -159,6 +162,8 @@ def main():
                   "target_qt_parallel_jobs": args.jobs, "binding_parallel_jobs": args.binding_jobs,
                   "module_scope": "all available iOS Qt-for-Python modules and QML dependencies",
                   "multimedia_backend": "native AVFoundation/CoreAudio; prebuilt FFmpeg disabled"}
+    if args.binary_host:
+        provenance["host_binary_archives"] = json.loads((HERE / "host-inputs.json").read_text())
     (root / "run-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     state_path = root / "matrix-state.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {
@@ -169,6 +174,9 @@ def main():
         raise ValueError("Matrix inputs changed. Start with a new work root.")
     if state.get("host_architecture", os.uname().machine) != os.uname().machine:
         raise ValueError("Host architecture changed. Start with a new work root.")
+    if state.get("binary_host", False) != args.binary_host and state["stages"]:
+        raise ValueError("Host tool selection changed. Start with a new work root.")
+    state["binary_host"] = args.binary_host
     state["host_architecture"] = os.uname().machine
     state["platform_exclusions"] = EXCLUSIONS
     env = os.environ.copy()
@@ -226,6 +234,9 @@ def main():
                 command += ["-DBUILD_WITH_PCH=ON", "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=OFF", "-DFEATURE_dbus=OFF"]
         else:
             arch, sdk, name, python_slice = TARGETS[target]
+            if args.binary_host and module != "qtwebengine-pdf":
+                command = [x for x in command if not str(x).startswith(("-DBUILD_WITH_PCH=", "-DCMAKE_DISABLE_PRECOMPILE_HEADERS="))]
+                command += ["-DBUILD_WITH_PCH=ON"]
             command += [f"-DQT_HOST_PATH={host}", f"-DCMAKE_OSX_ARCHITECTURES={arch}",
                         f"-DCMAKE_OSX_SYSROOT={sdk}", f"-DQT_APPLE_SDK={sdk}",
                         "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0",
@@ -294,8 +305,9 @@ def main():
             assert root / "build" in build.parents
             shutil.rmtree(build)
 
-    stage("host-qtbase", lambda: qt_module("qtbase", host, root / "build/host-qtbase", host_base=True))
-    for module in HOST_MODULES:
+    if not args.binary_host:
+        stage("host-qtbase", lambda: qt_module("qtbase", host, root / "build/host-qtbase", host_base=True))
+    for module in (["qtwebengine-gn"] if args.binary_host else HOST_MODULES):
         stage("host-" + module, lambda module=module: qt_module(module, host, root / "build" / ("host-" + module)))
 
     def verify_host_tools():

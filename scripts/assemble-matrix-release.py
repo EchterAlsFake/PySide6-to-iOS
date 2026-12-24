@@ -92,7 +92,8 @@ def main():
             copy(wheels[0], "target-wheel", target=target)
         record(compress(f"qt-sdk-{qt}-ios15-{target}.tar.zst", [f"qt/{qt}/{name}"]),
                "static-qt-sdk", target=target)
-    record(compress(f"qt-host-{qt}-macos-{arch}.tar.zst", [f"qt/{qt}/macos"]), "host-qt-kit")
+    if not state.get("binary_host"):
+        record(compress(f"qt-host-{qt}-macos-{arch}.tar.zst", [f"qt/{qt}/macos"]), "host-qt-kit")
     copy(args.python_archive, "upstream-python-runtime")
     test_ipa = root / "ipas" / "PySideMatrixSmoke-ios15.ipa"
     if test_ipa.exists():
@@ -122,7 +123,7 @@ def main():
     manifest = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "qt": qt, "pyside": qt, "qt_pdf_source": "6.140.0",
                 "python": versions["python_release"], "minimum_ios": "15.0", "experimental": True,
-                "host_kit": {"architecture": arch, "minimum_macos": "15.0",
+                "host_kit": {"architecture": arch, "bundled": not state.get("binary_host", False), "minimum_macos": "15.0",
                              "native_apple_silicon_host_tools": arch == "arm64"},
                 "guide_source_commit": guide_revision,
                 "build_state": state, "inventories": inventories,

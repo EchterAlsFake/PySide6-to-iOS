@@ -10,12 +10,12 @@ Run these commands from the repository root on a Mac with [Xcode and Python 3.13
 
 ```bash
 bash scripts/build-ios-runtime.sh
-bash scripts/check-ios-runtime.sh "$PWD/work/python/3.15.2/Python.xcframework" ios_arm64
+bash scripts/check-ios-runtime.sh "$PWD/work/python/3.15.3/Python.xcframework" ios_arm64
 ```
 
-The first command downloads the official Python 3.15.2 runtime and checks
+The first command downloads the official Python 3.15.3 runtime and checks
 the archive against the SHA-256 digest
-`0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62`.
+`0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e`.
 Override `PYTHON_XCFRAMEWORK` to reuse an existing extraction. For a different
 embedded Python release, update the pins, rebuild matching bindings/extensions
 and follow CPython's `Platforms/Apple` instructions rather than renaming wheel tags.

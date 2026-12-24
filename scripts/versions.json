@@ -1,36 +1,32 @@
 {
-  "qt": "6.12.0",
-  "python_release": "3.15.2",
+  "qt": "6.12.1",
+  "python_release": "3.15.3",
   "python_abi": "3.15",
-  "python_xcframework_url": "https://www.python.org/ftp/python/3.15.2/python-3.15.2-iOS-XCframework.tar.gz",
-  "python_xcframework_sha256": "0f9fc7f61ceb8278a69fc7ec6089aad81789a96fa42f31cfe6d2f5f860d20a62",
+  "python_xcframework_url": "https://www.python.org/ftp/python/3.15.3/python-3.15.3-iOS-XCframework.tar.gz",
+  "python_xcframework_sha256": "0b397be1701f9a82169a0105fb726ec094b42cf0c8e8e53a0a23eb459481278e",
   "source_revisions": {
-    "pyside-setup": "f50facb83fc3dc5f3240c854668c7a6dd93871b2",
-    "qtdeclarative": "4332fbbb4c340463dc8cee36dda0c85d932122d8",
-    "qtbase": "025bdad181de241e81bf853c8a2d7bf3d19261a9",
-    "qtsvg": "883a58532078d003cefef0a549bfe9f885ce41f5",
-    "qt5compat": "9c2a1b4c8298c750f8632e2fd19f7a1a539c5f09",
-    "qtshadertools": "bccd516b990a6396900051470ac86cc27a7042ea"
+    "pyside-setup": "64a6b68ee0c82fe10e73235113f6362593c33a9a",
+    "qtdeclarative": "935c3c01bc74fee3b8725ae502cd67bb99e3b7e2",
+    "qtbase": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634",
+    "qtsvg": "ce2d9787bf7c6e4d9ab79b33b99ebbcfec7aef00",
+    "qt5compat": "c196c3ea1a6ad4b5851fb18f6033880ee60e0475",
+    "qtshadertools": "e727b6e7e5f0f3b33f6472d8fb66dff637ac2cb1"
   },
   "qtbase_ios15_patch_sha256": "1a7a858d30f616d84e0b17c510fe64f88c449c932c0db776ae61ea0e9881ad63",
-  "host_generator_url": "https://download.qt.io/official_releases/QtForPython/shiboken6_generator/shiboken6_generator-6.12.0-cp310-abi3-macosx_14_0_universal2.whl",
-  "host_generator_sha256": "d93fb47e8f071855f9b92edea24c331d88461c5b94c0ef656eb5efe157bf0abf",
-  "verified_device_wheels": {
-    "pyside6-6.12.0-6.12.0-cp315-cp315-ios_arm64.whl": "f653d1c4415ee5a95b82aa1141450948dc0b203b84d653cad1b55adbe0877eb7",
-    "shiboken6-6.12.0-6.12.0-cp315-cp315-ios_arm64.whl": "ded7491b5fcb3d06b71135b2e9a8d7ebfffb94c7ae0684dc811e6c0d333e513d"
-  },
+  "host_generator_url": "https://download.qt.io/official_releases/QtForPython/shiboken6-generator/shiboken6_generator-6.12.1-cp310-abi3-macosx_14_0_universal2.whl",
+  "host_generator_sha256": "8bdfdd4774f6630e7a731c8771da3ab2cee694c434276eb3a9d4ea3154a7ca5b",
   "ffmpeg_version": "9.0.2",
   "ffmpeg_source_sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
   "full_matrix_sources": {
     "qt": {
-      "url": "https://download.qt.io/official_releases/qt/6.12/6.12.0/single/qt-everywhere-src-6.12.0.tar.xz",
-      "sha256": "98ff4f44bac6ec3e1e62ee2a4316ae0e3d15badb015d753cc0268a20db52f165",
-      "directory": "qt-everywhere-src-6.12.0",
+      "url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz",
+      "sha256": "cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f",
+      "directory": "qt-everywhere-src-6.12.1",
       "enclosing_directory": true
     },
     "qt_pdf": {
-      "url": "https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6120/61400/src_doc_examples/extensions.qtwebengine.6120.61400.src/6.12.0-0-202609281005qtwebengine-everywhere-src-6.140.0.tar.xz",
-      "sha256": "141e9b230e5ec9ee65a7357ca4b87d702e4badc515289eeade1047a788bb96e7",
+      "url": "https://download.qt.io/online/qtsdkrepository/all_os/extensions/qtwebengine/6121/61400/src_doc_examples/extensions.qtwebengine.6121.61400.src/6.12.1-0-202611261246qtwebengine-everywhere-src-6.140.0.tar.xz",
+      "sha256": "dcaf1b9e65457ae04d36964676db928e191de4023e56b9001aa1cd0b18c65e69",
       "directory": "qtwebengine-everywhere-src-6.140.0",
       "enclosing_directory": false
     }
@@ -39,23 +35,27 @@
     "qtmultimedia": {
       "file": "qtmultimedia-ios15.patch",
       "sha256": "5e8444c2bfe73cc6f579ec9647c722d8323e581aa7cad96a86da6239d3692e1f",
-      "source_revision": "6ca885f084a3984749d53bb50a0e08bdc60e86cc"
+      "source_revision": "1469cb18a238c2f3c442cc1a66e75a1dbf55e717"
     },
     "qtwebengine-pdf": {
       "file": "qtpdf-6.140-build.patch",
       "sha256": "e6541951435f65b29f7b626783470cea3e4a4354f3cc852bedebd7176e2f4598",
-      "source_revision": "d505fc23640d2bd6345e6483eb73daf4e19f5829"
+      "source_revision": "3a2e0225bb1a65795dcbd4b150279085d19d956a"
     }
   },
   "pyside_patches": [
     {
       "file": "pyside6-6.12-ios-static-support.patch",
       "sha256": "1022459c702fa9ba589e08932c06c59220a4879f313840c1270daa62b755ed21",
-      "source_revision": "f50facb83fc3dc5f3240c854668c7a6dd93871b2"
+      "source_revision": "64a6b68ee0c82fe10e73235113f6362593c33a9a"
     }
   ],
   "ios_deploy_patch": {
     "file": "pyside6-6.12-ios-deploy-support.patch",
     "sha256": "5c861b5b5f03070f71f5eb9a08f20e82b4d052ddf09414d298a28c7e78a39733"
+  },
+  "verified_device_wheels": {
+    "pyside6-6.12.1-6.12.1-cp315-cp315-ios_arm64.whl": "c9af69b6cb23499984d17bdc2ffecd9edc96a2274bfaed86f7ccf39482480406",
+    "shiboken6-6.12.1-6.12.1-cp315-cp315-ios_arm64.whl": "71263a45e584695bd503f5ce3a8e767fdb5a24e39ccc5a81a9489756891d7381"
   }
 }
